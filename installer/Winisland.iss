@@ -1,4 +1,4 @@
-#ifndef PublishDirectory
+﻿#ifndef PublishDirectory
   #error PublishDirectory must point to a self-contained publish.
 #endif
 #ifndef InstallerOutputDirectory
@@ -12,16 +12,14 @@
 #endif
 
 [Setup]
-AppId={{4966D65C-F470-49A9-B206-6D4A9C710BDA}
-AppName=Winisland
+; Its own identity, so it never mixes with the original Winisland.
+AppId={{8B1F6C52-3D0E-4C6B-9C5E-2A7D1E94F0B3}
+AppName=Winisland (isla)
 AppVersion={#AppVersion}
-AppPublisher=6fmh
-AppPublisherURL=https://github.com/6fmh/winisland
-AppSupportURL=https://github.com/6fmh/winisland/issues
-AppUpdatesURL=https://github.com/6fmh/winisland/releases/latest
+AppPublisher=Compilación personal sobre Winisland
 LicenseFile=..\LICENSE
-AppComments=A quiet little space at the top of your Windows desktop.
-DefaultDirName={localappdata}\Programs\Winisland
+AppComments=Isla para Windows con el diseño de Veylit.
+DefaultDirName={localappdata}\Programs\Winisland Isla
 DefaultGroupName=Winisland
 PrivilegesRequired=lowest
 MinVersion=10.0.19041
@@ -48,13 +46,13 @@ Uninstallable=yes
 VersionInfoVersion={#AppVersion}
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
-Name: "swedish"; MessagesFile: "compiler:Languages\Swedish.isl"
+Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
 [Tasks]
-Name: "startwithwindows"; Description: "Start Winisland immediately when I sign in"; Flags: checkedonce
-Name: "startmenu"; Description: "Create a Start menu shortcut"; Flags: checkedonce
-Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
+Name: "startwithwindows"; Description: "Abrir la isla al iniciar sesión (se cambia en Ajustes, General)"; Flags: checkedonce
+Name: "startmenu"; Description: "Acceso directo en el menú Inicio"; Flags: checkedonce
+Name: "droptray"; Description: "Quitar la bandeja de arrastre de Windows, que tapa la isla al arrastrar archivos (se restaura al desinstalar)"; Flags: checkedonce; Check: IsWindows11
+Name: "desktopicon"; Description: "Acceso directo en el escritorio"; Flags: unchecked
 
 [Files]
 Source: "{#PublishDirectory}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -64,10 +62,10 @@ Name: "{userprograms}\Winisland"; Filename: "{app}\Winisland.exe"; Tasks: startm
 Name: "{userdesktop}\Winisland"; Filename: "{app}\Winisland.exe"; Tasks: desktopicon
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\CDP"; ValueType: dword; ValueName: "DragTrayEnabled"; ValueData: "0"; Check: IsWindows11
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\CDP"; ValueType: dword; ValueName: "DragTrayEnabled"; ValueData: "0"; Tasks: droptray
 
 [Run]
-Filename: "{app}\Winisland.exe"; Description: "Launch Winisland"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Winisland.exe"; Description: "Abrir la isla"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
 Filename: "{app}\Winisland.exe"; Parameters: "--configure-startup remove-owned"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemoveSigninTask"
@@ -107,7 +105,7 @@ var
   OriginalValue, OriginalPresent: Cardinal;
 begin
   Result := '';
-  if not IsWindows11 then Exit;
+  if not IsWindows11 or not WizardIsTaskSelected('droptray') then Exit;
   { Keep the first install's backup across upgrades and reinstalls. }
   if RegQueryDWordValue(HKCU, BackupKey, 'DropTrayOriginalPresent', OriginalPresent) then begin
     Log('Preserving an existing Drop tray backup.');
@@ -137,7 +135,7 @@ var
   ResultCode: Integer;
 begin
   if CurStep = ssPostInstall then begin
-    if IsWindows11 then NotifyDropTrayChanged;
+    if WizardIsTaskSelected('droptray') then NotifyDropTrayChanged;
     { In-app updates preserve the saved preference; an interactive install
       applies the choice from its Tasks page. The app owns the logon task and
       atomically saves the setting without starting any windows. }
@@ -147,11 +145,11 @@ begin
     if not Exec(ExpandConstant('{app}\Winisland.exe'), '--configure-startup ' + StartupChoice,
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then begin
       StartupConfigurationFailed := True;
-      RaiseException('Setup could not configure sign-in startup.');
+      RaiseException('No se ha podido configurar el inicio con Windows.');
     end;
     if ResultCode <> 0 then begin
       StartupConfigurationFailed := True;
-      RaiseException('Setup could not save the sign-in preference. Please try again.');
+      RaiseException('No se ha podido guardar la preferencia de inicio. Inténtalo otra vez.');
     end;
   end;
 end;
@@ -199,6 +197,5 @@ procedure InitializeWizard;
 begin
   if IsWindows11 then
     WizardForm.WelcomeLabel2.Caption := WizardForm.WelcomeLabel2.Caption + #13#10#13#10 +
-      'Setup turns off Windows Drop tray so it does not cover the notch when you drag files. ' +
-      'Uninstalling restores the previous setting unless you have changed it yourself.';
+      'Se instala solo para tu usuario y no necesita permisos de administrador.';
 end;

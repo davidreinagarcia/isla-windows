@@ -38,8 +38,10 @@ $publishDirectory = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirect
 # portable dependencies pointing at an absent self-contained composite image.
 $publishFlavor = if ($SelfContained) { 'self-contained' } else { 'portable' }
 if ($PrivateBuild) { $publishFlavor += '-private' }
-$intermediateDirectory = (Join-Path $projectRoot "src/Winisland/obj/publish/$publishFlavor/$Runtime/")
-$buildDirectory = (Join-Path $projectRoot "src/Winisland/bin/publish/$publishFlavor/$Runtime/")
+# Forward slashes: under PowerShell 5.1 a trailing backslash would escape the
+# closing quote of an argument whose path contains spaces.
+$intermediateDirectory = (Join-Path $projectRoot "src/Winisland/obj/publish/$publishFlavor/$Runtime/") -replace '\\', '/'
+$buildDirectory = (Join-Path $projectRoot "src/Winisland/bin/publish/$publishFlavor/$Runtime/") -replace '\\', '/'
 $publishArguments = @('publish', (Join-Path $projectRoot 'src/Winisland/Winisland.csproj'),
     '-c', 'Release', '-r', $Runtime, '--self-contained', $SelfContained.IsPresent.ToString().ToLowerInvariant(),
     "-p:WinislandPrivateBuild=$($PrivateBuild.IsPresent.ToString().ToLowerInvariant())",

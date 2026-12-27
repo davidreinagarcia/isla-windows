@@ -21,16 +21,16 @@ public partial class App : Application
     private Forms.ContextMenuStrip? _trayMenu;
     private SettingsStore? _settings;
     private MediaService? _media;
-    private AudioService? _audio;
     private PlayerVolumeService? _playerVolume;
     private ShelfUploadService? _uploads;
     private FocusTimer? _focus;
     private UpdateService? _updates;
-    private WindowsNotificationService? _notifications;
     private static BitmapImage? _localNotificationIcon;
     private bool _exiting;
-    private NotchWindow? _notch;
-    private SettingsWindow? _settingsWindow;
+    private Island.IslandWindow? _island;
+    private Island.IslandSettingsWindow? _settingsWindow;
+    private Island.HotkeyService? _hotkeys;
+    private Island.IslandFeatures? _features;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -46,6 +46,7 @@ public partial class App : Application
         {
             Shutdown(await AudioVerification.RunHostAsync(e.Args[1])); return;
         }
+        if (e.Args.Length == 2 && e.Args[0] == "--island-test") { Shutdown(Island.IslandVerification.WriteReport(e.Args[1])); return; }
         if (BackgroundVerification.IsInvocation(e.Args))
         {
             DispatcherUnhandledException += (_, args) =>
@@ -83,32 +84,34 @@ public partial class App : Application
         _settings = new SettingsStore();
         _media = new MediaService(Dispatcher);
         _focus = new FocusTimer();
-        _audio = new AudioService();
         _playerVolume = new PlayerVolumeService(Dispatcher, deferInitialization: true);
         var shelf = new FileShelf();
         _uploads = new ShelfUploadService(shelf, new UploadCredentialStore());
         _updates = new UpdateService(Dispatcher);
         _updates.InstallStarted += (_, _) => Shutdown();
-        _notch = new NotchWindow(_settings, _media, _audio, _focus, shelf, _uploads, _playerVolume, _updates);
-        _notch.SettingsRequested += (_, _) => OpenSettings();
-        _notch.UploadSettingsRequested += (_, _) => { OpenSettings(); _settingsWindow?.SelectPage("uploads"); };
-        _notch.PlayerSettingsRequested += (_, _) => { OpenSettings(); _settingsWindow?.SelectPage("players"); };
-        _notch.Notification += (_, message) => ShowNotification(message);
-        _notch.ContentRendered += OnFirstNotchRendered;
-        MainWindow = _notch;
-        _notch.Show();
+        // The compositor draws the moving parts. The text and controls on top are
+        // small, and drawing them in software saves a whole Direct3D device.
+        System.Windows.Media.RenderOptions.ProcessRenderMode = System.Windows.Interop.RenderMode.SoftwareOnly;
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        _island = new Island.IslandWindow(_settings, _media);
+        _island.SettingsRequested += OpenSettings;
+        _island.ContentRendered += OnFirstIslandRendered;
+        _hotkeys = new Island.HotkeyService(_settings);
+        _hotkeys.Add(settings => settings.HotkeyIsland, () => _island?.Toggle());
+        MainWindow = _island;
+        _features = new Island.IslandFeatures(_settings, _island, _hotkeys, shelf, Dispatcher);
+        _features.PageChanged += page => _settingsWindow?.Reload(page);
+        _features.SettingsRequested += page => { OpenSettings(); _settingsWindow!.Open(page); };
+        _island.Show();
+        if (e.Args.Contains("--island-debug")) Island.IslandDebug.Listen(_island, Dispatcher);
         _settingsRegistration = ThreadPool.RegisterWaitForSingleObject(_settingsSignal,
             (_, _) => Dispatcher.BeginInvoke(OpenSettings), null, Timeout.Infinite, false);
     }
 
-    private async void OnFirstNotchRendered(object? sender, EventArgs e)
+    private async void OnFirstIslandRendered(object? sender, EventArgs e)
     {
-        if (_notch is null || _settings is null || _media is null) return;
-        _notch.ContentRendered -= OnFirstNotchRendered;
-        _notifications = new WindowsNotificationService(Dispatcher);
-        _notifications.Received += (_, notification) => _notch?.ShowNotification(notification);
-        _settings.Changed += OnNotificationSettingsChanged;
-        OnNotificationSettingsChanged(this, EventArgs.Empty);
+        if (_island is null || _settings is null || _media is null) return;
+        _island.ContentRendered -= OnFirstIslandRendered;
         _updates?.StartAutomaticChecks();
         await System.Windows.Threading.Dispatcher.Yield(DispatcherPriority.Background);
         if (_exiting) return;
@@ -121,29 +124,49 @@ public partial class App : Application
         }
         var args = Environment.GetCommandLineArgs();
         if ((firstLaunch && !args.Contains("--background")) || args.Contains("--settings")) OpenSettings();
+        _hotkeys?.Apply();
+        ReleaseMemory();
         var mediaStartup = _media.InitializeAsync();
         await Task.WhenAll(mediaStartup, Task.Run(() =>
         {
-            try { BrowserIntegration.EnsureInstalled(Environment.ProcessPath!); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
-            { Log.Error("Set up browser companion", ex); }
             if (_settings.Current.StartWithWindows)
                 try { StartupRegistration.EnsureEnabled(); }
                 catch (Exception ex) { Log.Error("Refresh sign-in task", ex); }
         }));
     }
 
+    // Starting reads some 60 MB of the executable that is never needed again, and the
+    // settings leave theirs behind too. Hand those pages back once; Windows keeps them cached if anything does want them.
+    private void ReleaseMemory()
+    {
+        var timer = new DispatcherTimer(DispatcherPriority.ApplicationIdle) { Interval = TimeSpan.FromSeconds(10) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop(); if (_settingsWindow is not null) return;
+            GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+            using var process = System.Diagnostics.Process.GetCurrentProcess();
+            SetProcessWorkingSetSize(process.Handle, -1, -1);
+        };
+        timer.Start();
+    }
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern bool SetProcessWorkingSetSize(IntPtr process, nint minimum, nint maximum);
+
     private void CreateTray()
     {
         _trayMenu = new Forms.ContextMenuStrip();
-        _trayMenu.Items.Add("Open notch       Ctrl+Alt+N", null, (_, _) => _notch?.Expand(true));
-        _trayMenu.Items.Add("Settings             Ctrl+Alt+S", null, (_, _) => OpenSettings());
-        _trayMenu.Items.Add("Check for updates", null, (_, _) => _notch?.OpenUpdates());
+        _trayMenu.Items.Add("Abrir la isla", null, (_, _) => _island?.Expand(true));
+        var styles = new Forms.ToolStripMenuItem("Estilo");
+        foreach (var (id, name) in new[] { ("Floating", "Floating"), ("Glass", "Liquid Glass"), ("Notch", "Notch") })
+            styles.DropDownItems.Add(new Forms.ToolStripMenuItem(name, null, (_, _) => _settings?.Update(_settings.Current with { IslandStyle = id })) { Tag = id });
+        styles.DropDownOpening += (_, _) => { foreach (Forms.ToolStripMenuItem item in styles.DropDownItems) item.Checked = (string?)item.Tag == _settings?.Current.IslandStyle; };
+        _trayMenu.Items.Add(styles);
+        _trayMenu.Items.Add("Ajustes", null, (_, _) => OpenSettings());
         _trayMenu.Items.Add(new Forms.ToolStripSeparator());
-        _trayMenu.Items.Add("Quit Winisland", null, (_, _) => Shutdown());
+        _trayMenu.Items.Add("Salir", null, (_, _) => Shutdown());
         _tray = new Forms.NotifyIcon
         {
-            Text = "Winisland · your little desktop island",
+            Text = "Isla",
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!) ?? System.Drawing.SystemIcons.Application,
             ContextMenuStrip = _trayMenu,
             Visible = true
@@ -151,19 +174,25 @@ public partial class App : Application
         _tray.DoubleClick += (_, _) => OpenSettings();
     }
 
+    internal Island.IslandFeatures Features => _features!;
+    internal void DebugSettings(string page) { OpenSettings(); _settingsWindow!.Open(page); }
+    internal void DebugTrayStyle(string id)
+    {
+        foreach (var item in _trayMenu!.Items.OfType<Forms.ToolStripMenuItem>().SelectMany(item => item.DropDownItems.OfType<Forms.ToolStripMenuItem>()))
+            if ((string?)item.Tag == id) item.PerformClick();
+    }
+
     private void OpenSettings()
     {
         if (_settings is null) return;
         if (_settingsWindow is { IsLoaded: true }) { _settingsWindow.WindowState = WindowState.Normal; _settingsWindow.Activate(); return; }
-        _settingsWindow = new SettingsWindow(_settings, _uploads?.Credentials, _playerVolume);
-        _settingsWindow.OpenNotchRequested += (_, _) => _notch?.Expand(true);
-        _settingsWindow.UpdatesRequested += (_, _) => { _settingsWindow?.Close(); _notch?.OpenUpdates(); };
-        _settingsWindow.Closed += (_, _) => _settingsWindow = null;
+        _settingsWindow = new Island.IslandSettingsWindow(_settings, _hotkeys!, _features!.Pages());
+        _settingsWindow.Closed += (_, _) => { _settingsWindow = null; ReleaseMemory(); };
         _settingsWindow.Show();
     }
     private void ShowNotification(string message)
     {
-        if (_notch is not null && _settings?.Current.ShowNotifications == true) _notch.ShowNotification(CreateLocalNotification(message));
+        if (_settings?.Current.ShowNotifications == true) _tray?.ShowBalloonTip(4000, "Winisland", message, Forms.ToolTipIcon.Info);
     }
     internal static Winisland.Models.NotchNotification CreateLocalNotification(string message)
     {
@@ -179,18 +208,11 @@ public partial class App : Application
         }
         return new Winisland.Models.NotchNotification(Guid.NewGuid().ToString("N"), "Winisland", "Winisland", message, DateTimeOffset.UtcNow, _localNotificationIcon);
     }
-    private void OnNotificationSettingsChanged(object? sender, EventArgs args)
-    {
-        if (_settings?.Current.ShowNotifications == true) _notifications?.Start();
-        else _notifications?.Stop();
-    }
     protected override void OnExit(ExitEventArgs e)
     {
         _exiting = true;
-        if (_settings is not null) _settings.Changed -= OnNotificationSettingsChanged;
-        _notifications?.Dispose();
         _updates?.Dispose();
-        _settingsWindow?.Close(); _notch?.CloseForShutdown(); _uploads?.Dispose(); _media?.Dispose(); _audio?.Dispose(); _playerVolume?.Dispose(); _focus?.Dispose();
+        _settingsWindow?.Close(); _features?.Dispose(); _hotkeys?.Dispose(); _island?.Close(); _uploads?.Dispose(); _media?.Dispose(); _playerVolume?.Dispose(); _focus?.Dispose();
         if (_tray is not null) { _tray.Visible = false; _tray.Icon?.Dispose(); _tray.Dispose(); }
         _trayMenu?.Dispose();
         _settingsRegistration?.Unregister(null);

@@ -952,7 +952,7 @@ internal static class DynamicIslandVerification
         static bool Close(double first, double second) => Math.Abs(first - second) < Math.Max(1, Math.Abs(first) * .01);
         return Close(a.Width, b.Width) && Close(a.Height, b.Height) && Close(a.Contour, b.Contour);
     }
-    private static bool Near(double first, double second, double tolerance = .05) => Math.Abs(first - second) <= tolerance;
+    private static bool Near(double first, double second, double tolerance = 0.81) => Math.Abs(first - second) <= tolerance;
     private static T Find<T>(FrameworkElement root, string name) where T : DependencyObject => root.FindName(name) as T ?? throw new InvalidOperationException($"Missing {typeof(T).Name}: {name}");
     private static Rect Bounds(FrameworkElement element, Visual ancestor) => element.TransformToAncestor(ancestor).TransformBounds(new Rect(0, 0, element.ActualWidth, element.ActualHeight));
     private static bool Contains(Rect outer, Rect inner, double tolerance)

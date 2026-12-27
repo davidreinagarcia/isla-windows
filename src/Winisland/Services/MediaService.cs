@@ -15,6 +15,7 @@ public sealed record MediaSnapshot
 {
     public string Title { get; init; } = "Not playing";
     public string Artist { get; init; } = "";
+    public string Album { get; init; } = "";
     public string Source { get; init; } = "";
     public bool HasSession { get; init; }
     public bool IsPlaying { get; init; }
@@ -37,7 +38,7 @@ public sealed class MediaService : IDisposable
     private long _timelineAt = Stopwatch.GetTimestamp();
     private DateTimeOffset _lastTimelineUpdate;
     private TimeSpan _lastReportedPosition;
-    private string _artworkHash = "";
+    private string _artworkHash = "", _pictureBefore = "";
     private TimeSpan _timelineStart;
     public MediaSnapshot Current { get; private set; } = new();
     public event EventHandler? Changed;
@@ -78,7 +79,7 @@ public sealed class MediaService : IDisposable
     private async Task AttachAsync()
     {
         if (_disposed) return;
-        var next = _manager?.GetCurrentSession();
+        var next = PreferSpotify();
         if (next == _session) return;
         Detach();
         _session = next;
@@ -94,6 +95,23 @@ public sealed class MediaService : IDisposable
         await RefreshMetadataAsync();
     }
 
+    // Windows follows whichever app acted last. While Spotify is playing it stays
+    // on the island, even if a browser tab starts making noise.
+    private GlobalSystemMediaTransportControlsSession? PreferSpotify()
+    {
+        var current = _manager?.GetCurrentSession();
+        if (_manager is null || current is null || IsSpotify(current)) return current;
+        try
+        {
+            foreach (var session in _manager.GetSessions())
+                if (IsSpotify(session) && session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) return session;
+        }
+        catch (Exception ex) { Log.Error("Look for Spotify", ex); }
+        return current;
+    }
+    private static bool IsSpotify(GlobalSystemMediaTransportControlsSession session) =>
+        session.SourceAppUserModelId.Contains("spotify", StringComparison.OrdinalIgnoreCase);
+
     private async void OnMetadataChanged(GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
     {
         if (_disposed || _dispatcher.HasShutdownStarted) return;
@@ -107,7 +125,20 @@ public sealed class MediaService : IDisposable
         _dispatcher.BeginInvoke(() => { if (sender == _session) RefreshPlayback(); }, DispatcherPriority.DataBind);
     }
 
-    private async Task RefreshMetadataAsync()
+    /// What each song brought, newest last. Only read by the debug pipe.
+    internal readonly System.Collections.Generic.Queue<string> Trace = new();
+    private void Note(string text) { while (Trace.Count > 80) Trace.Dequeue(); Trace.Enqueue($"{DateTime.Now:HH:mm:ss.fff} {text}"); }
+
+    // Players announce a new song before its picture is ready, and not all of them
+    // speak again when it is. Until a new picture shows up, look again a few times.
+    private static readonly int[] Looks = { 250, 600, 1200, 2500, 5000 };
+    private async void LookAgain(long generation, int look)
+    {
+        await Task.Delay(Looks[look]);
+        if (generation == _generation && !_disposed) await RefreshMetadataAsync(look + 1);
+    }
+
+    private async Task RefreshMetadataAsync(int look = 0)
     {
         var session = _session;
         var generation = ++_generation;
@@ -116,13 +147,14 @@ public sealed class MediaService : IDisposable
         {
             var properties = await session.TryGetMediaPropertiesAsync();
             ImageSource? artwork = null;
-            var artworkHash = "";
+            var artworkHash = ""; ulong size = 0;
             if (properties.Thumbnail is not null)
             {
                 try
                 {
                     using var stream = await properties.Thumbnail.OpenReadAsync();
-                    if (stream.Size <= 8 * 1024 * 1024)
+                    size = stream.Size;
+                    if (stream.Size is > 0 and <= 8 * 1024 * 1024)
                     {
                         using var reader = new DataReader(stream);
                         await reader.LoadAsync((uint)stream.Size);
@@ -144,15 +176,25 @@ public sealed class MediaService : IDisposable
                 HasSession = true,
                 Title = string.IsNullOrWhiteSpace(properties.Title) ? "Untitled media" : properties.Title,
                 Artist = string.IsNullOrWhiteSpace(properties.Artist) ? session.SourceAppUserModelId.Split('!')[0] : properties.Artist,
+                Album = properties.AlbumTitle ?? "",
                 Source = session.SourceAppUserModelId,
                 Artwork = artwork
             };
+            Note($"look={look} thumbnail={properties.Thumbnail is not null} bytes={size} hash={(artworkHash.Length > 0 ? artworkHash[..6] : "none")} same={artworkHash == _artworkHash} decoded={artwork is not null} {snapshot.Title}");
+            if (snapshot.Title != Current.Title || snapshot.Artist != Current.Artist) _pictureBefore = _artworkHash;
             _artworkHash = artworkHash;
+            // No picture, or still the last song's: it may only be late. (Songs of one album do share it.)
+            if (look < Looks.Length && (artwork is null || artworkHash == _pictureBefore)) LookAgain(generation, look);
             if (snapshot == Current) return;
             Current = snapshot;
             Changed?.Invoke(this, EventArgs.Empty);
         }
-        catch (Exception ex) { Log.Error("Read media metadata", ex); }
+        catch (Exception ex)
+        {
+            // Right after a song change the player may answer that it is not ready. Ask again.
+            Log.Error("Read media metadata", ex);
+            if (look < Looks.Length && generation == _generation && !_disposed) LookAgain(generation, look);
+        }
     }
 
     private void RefreshPlayback()

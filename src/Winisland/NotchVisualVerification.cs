@@ -152,7 +152,9 @@ internal static class NotchVisualVerification
                 && surface.Expansion == 1,
                 "Expanded panel renders at 640 by 190 with its open corner contour");
             var art = Find<FrameworkElement>("AlbumArtwork");
-            assert(Math.Abs(art.ActualWidth - 90) < 0.01 && Math.Abs(art.ActualHeight - 90) < 0.01,
+            // Layout rounds to whole pixels: at 125 percent, 90 points is 112.5 of them.
+            var devicePixel = 1 / VisualTreeHelper.GetDpi(art).DpiScaleX + 0.01;
+            assert(Math.Abs(art.ActualWidth - 90) < devicePixel && Math.Abs(art.ActualHeight - 90) < devicePixel,
                 "Expanded artwork uses the reference 90 by 90 logical-point size");
             var expandedBounds = Bounds(island, notch);
             var visibleControlsFit = new[] { "TrackTitle", "TrackArtist", "AlbumArtwork", "SeekSlider", "PreviousButton", "PlayButton", "NextButton", "VolumeSlider" }

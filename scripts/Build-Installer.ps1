@@ -1,5 +1,6 @@
 param(
     [switch]$Verify,
+    [switch]$PrivateBuild,
     [ValidateSet('win-x64', 'win-arm64')][string]$Runtime = 'win-x64',
     [string]$CompilerPath,
     [string]$OutputDirectory
@@ -25,7 +26,7 @@ if (!$CompilerPath -or !(Test-Path -LiteralPath $CompilerPath)) {
 $CompilerPath = [IO.Path]::GetFullPath($CompilerPath)
 $installerDirectory = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $projectRoot 'dist/installer' }
 $publishDirectory = Join-Path $projectRoot "artifacts/installer/publish/$Runtime"
-& (Join-Path $PSScriptRoot 'Build.ps1') -SelfContained -Runtime $Runtime -OutputDirectory $publishDirectory
+& (Join-Path $PSScriptRoot 'Build.ps1') -SelfContained -PrivateBuild:$PrivateBuild -Runtime $Runtime -OutputDirectory $publishDirectory
 [xml]$project = Get-Content -LiteralPath (Join-Path $projectRoot 'src/Winisland/Winisland.csproj')
 $version = [string]$project.Project.PropertyGroup.Version
 if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Expected a numeric installer version.' }

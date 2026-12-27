@@ -76,6 +76,7 @@ internal static class SmokeTests
             }
             VerifyFailureReports(output, (condition, name) => Assert(condition, name, results));
             Phase("Spectrum analysis");
+            Island.IslandVerification.Run((condition, name) => Assert(condition, name, results));
             SpectrumVerification.Run((condition, name) => Assert(condition, name, results));
             Phase("AirPods model identity fixtures");
             AirPodsModelVerification.Run(output, (condition, name) => Assert(condition, name, results));

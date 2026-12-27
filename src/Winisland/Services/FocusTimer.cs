@@ -67,6 +67,14 @@ public sealed class FocusTimer : IDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>More time for the session under way, without starting it over.</summary>
+    public void Extend(TimeSpan extra)
+    {
+        if (!IsStarted || Duration + extra > FocusDurationParser.Maximum) return;
+        _remaining += extra; Duration += extra;
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
+
     private void Validate(TimeSpan duration)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
