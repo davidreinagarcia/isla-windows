@@ -21,7 +21,7 @@ internal static class IslandVerification
 
     public static void Run(Action<bool, string> assert)
     {
-        ComingAndGoing(assert); NewFeatures(assert); Springs(assert); Sizes(assert); Hover(assert); Colours(assert); Clips(assert); Shots(assert); Claude(assert); Calendar(assert); Notes(assert); Pets(assert); Recents(assert); Desktops(assert); Shortcuts(assert);
+        ComingAndGoing(assert); NewFeatures(assert); Arriving(assert); FarVolume(assert); Springs(assert); Sizes(assert); Hover(assert); Colours(assert); Clips(assert); Shots(assert); Claude(assert); Calendar(assert); Notes(assert); Pets(assert); Recents(assert); Desktops(assert); Shortcuts(assert);
         assert(MediaCard.Clock(65) == "1:05" && MediaCard.Clock(3725) == "1:02:05" && MediaCard.Clock(double.NaN) == "0:00", "Island clock formats");
         assert(SourceApp.PlainName("Spotify.exe") == "Spotify" && SourceApp.PlainName("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify") == "SpotifyMusic", "Island media app names");
         assert(SystemAudio.GlyphFor("Auriculares (AirPods Pro)") == Glyphs.Headphones && SystemAudio.GlyphFor("Altavoces (Realtek)") == Glyphs.Speaker, "Island output icons");
@@ -40,6 +40,64 @@ internal static class IslandVerification
             assert(refused && Directory.Exists(folder), "A folder that is not the island's is never deleted");
             File.WriteAllText(Path.Combine(folder, "settings.json"), "{}"); File.WriteAllText(Path.Combine(folder, "clips", "a.bin"), "x");
             Winisland.Services.Installation.Forget(folder); assert(!Directory.Exists(folder), "Forgetting leaves nothing");
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    private static void Arriving(Action<bool, string> assert)
+    {
+        var open = new DateTime(2027, 1, 15, 10, 0, 0); using var presence = new Presence(System.Windows.Threading.Dispatcher.CurrentDispatcher, open);
+        presence.Screen(true, open.AddMinutes(3)); assert(!presence.Here(open.AddMinutes(-1)) && presence.Here(open.AddMinutes(1)) && !presence.Here(open.AddMinutes(4)), "With the screen off nothing is news");
+        presence.Screen(false, open.AddMinutes(6)); assert(presence.Here(open.AddMinutes(1)) && !presence.Here(open.AddMinutes(4)) && presence.Here(open.AddMinutes(8)), "What came before closing the lid still waits after opening it");
+    }
+
+    /// A pretend Spotify: answers from a list and writes down what it was asked.
+    private sealed class PretendSpotify : System.Net.Http.HttpMessageHandler
+    {
+        public readonly System.Collections.Generic.List<string> Asked = new();
+        public string Player = "{\"device\":{\"name\":\"Echo\",\"type\":\"Speaker\",\"volume_percent\":40,\"supports_volume\":true,\"is_restricted\":false}}"; public bool Refuse, Stale; public int Keys;
+        protected override async System.Threading.Tasks.Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, System.Threading.CancellationToken stop)
+        {
+            var form = request.Content is null ? "" : await request.Content.ReadAsStringAsync(stop); Asked.Add($"{request.Method} {request.RequestUri!.PathAndQuery} {form}");
+            System.Net.Http.HttpResponseMessage Say(int code, string body) => new((System.Net.HttpStatusCode)code) { Content = new System.Net.Http.StringContent(body) };
+            if (request.RequestUri.AbsolutePath == "/api/token") return Refuse ? Say(400, "{\"error\":\"invalid_grant\"}") : Say(200, $"{{\"access_token\":\"a{++Keys}\",\"expires_in\":3600,\"refresh_token\":\"r{Keys}\"}}");
+            if (Stale) { Stale = false; return Say(401, "{}"); }
+            return request.Method == System.Net.Http.HttpMethod.Get ? Say(200, Player) : Say(204, "");
+        }
+    }
+
+    private static void FarVolume(Action<bool, string> assert)
+    {
+        assert(SpotifyDevice.Read("") is null && SpotifyDevice.Read("{\"device\":null}") is null, "Nothing playing means no device");
+        assert(SpotifyDevice.Read("{\"device\":{\"name\":\"Tele\",\"type\":\"TV\",\"volume_percent\":null}}") is { CanSet: false, Here: false }, "A device without volume is left alone");
+        assert(new SpotifyDevice(Environment.MachineName, "Computer", 1, true).Here && !new SpotifyDevice("Echo", "Speaker", 1, true).Here, "This computer keeps the Windows volume");
+        assert(SpotifyRemote.Answer("GET /callback?code=a%2Fb&state=s HTTP/1.1", "s") == (true, "a/b"), "The sign-in answer is read");
+        assert(!SpotifyRemote.Answer("GET /callback?code=x&state=other HTTP/1.1", "s").Mine && !SpotifyRemote.Answer("GET /favicon.ico HTTP/1.1", "s").Mine && SpotifyRemote.Answer("GET /callback?error=access_denied&state=s HTTP/1.1", "s") == (true, null), "A stranger's answer is refused");
+        var folder = Path.Combine(Path.GetTempPath(), "isla-spotify-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            System.Threading.Tasks.Task.Run(async () =>
+            {
+                var fake = new PretendSpotify(); var remote = new SpotifyRemote(folder, fake); var client = new string('a', 32);
+                assert((await remote.Connect("corto", _ => { })).Length > 0 && fake.Asked.Count == 0, "A wrong client id never leaves");
+                Uri? page = null;
+                var wrong = await remote.Connect(client, address =>
+                {
+                    page = address; var asked = address.Query[1..].Split('&').Select(pair => pair.Split('=')).ToDictionary(pair => pair[0], pair => Uri.UnescapeDataString(pair[1]));
+                    _ = System.Threading.Tasks.Task.Run(async () => { using var web = new System.Net.Http.HttpClient(); await web.GetStringAsync($"{asked["redirect_uri"]}?code=c0d1g0&state={asked["state"]}"); });
+                });
+                assert(wrong == "" && remote.Elsewhere && remote.Device is { Name: "Echo", Volume: 0.4 }, "Signing in finds the speaker: " + wrong);
+                assert(page!.Query.Contains("code_challenge_method=S256") && fake.Asked[0].Contains("code_verifier=") && !page.Query.Contains("code_verifier"), "The sign-in secret is not in the address");
+                assert(!System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(Path.Combine(folder, "spotify.bin"))).Contains("Refresh"), "The key is stored encrypted");
+                fake.Asked.Clear(); for (var i = 41; i <= 80; i++) { remote.SetVolume(i / 100.0); await System.Threading.Tasks.Task.Delay(5); }
+                await System.Threading.Tasks.Task.Delay(900); var moves = fake.Asked.Where(one => one.StartsWith("PUT")).ToArray();
+                assert(moves.Length <= 4 && moves[^1].Contains("volume_percent=80"), $"A drag sends a few steps and always the last ({moves.Length})");
+                await remote.Look(); assert(remote.Device!.Volume == 0.8, "An old answer does not make the bar jump back");
+                remote.ToggleMute(); var silent = remote.Device.Volume; remote.ToggleMute(); assert(silent == 0 && remote.Device.Volume == 0.8, "Mute goes back to where it was");
+                await System.Threading.Tasks.Task.Delay(700); fake.Stale = true; var keys = fake.Keys; await remote.Look(); assert(fake.Keys == keys + 1 && remote.Connected, "A stale access renews itself");
+                remote.Dispose(); fake = new PretendSpotify { Refuse = true }; remote = new SpotifyRemote(folder, fake); var expired = false; remote.Expired += () => expired = true;
+                assert(remote.Connected, "It stays connected after restarting"); await remote.Look(); assert(expired && !remote.Connected && !File.Exists(Path.Combine(folder, "spotify.bin")), "Access taken away is forgotten, and told"); remote.Dispose();
+            }).Wait(20000);
         }
         finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }

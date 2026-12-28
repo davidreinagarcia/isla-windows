@@ -3,7 +3,7 @@
   <PropertyGroup>
     <!-- El nombre que se ve en el menú Inicio, el instalador y Windows. -->
     <IslaName>Isla</IslaName>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <IslaAuthor>6fmh, davidreinagarcia</IslaAuthor>
     <RepositoryUrl>https://github.com/davidreinagarcia/isla-windows</RepositoryUrl>
     <!-- El enlace de Ajustes, Compartir. Vacío, la página no aparece. -->

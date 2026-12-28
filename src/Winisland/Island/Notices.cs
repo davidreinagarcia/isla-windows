@@ -20,7 +20,10 @@ internal sealed class Conversation
     public required string App { get; init; }
     public string Title { get; set; } = "";
     public bool Muted { get; set; }
+    /// Counted in the list until the conversation is opened.
     public int Unread { get; set; }
+    /// What the island still has to tell. Looking at the list is enough to clear it.
+    public int News { get; set; }
     public ImageSource? Icon { get; set; }
     public string AppId { get; init; } = "";
     public List<ChatLine> Lines { get; set; } = new();
@@ -140,24 +143,35 @@ internal sealed class NoticeCenter : IDisposable
     private readonly Func<IslandSettings> _settings;
     public ToastReader Toasts { get; }
     public IReadOnlyList<Conversation> All => _all;
-    public int Unread => _all.Where(one => !one.Muted).Sum(one => one.Unread);
+    /// What has come since the list was last looked at, muted conversations aside.
+    public int News => _all.Where(one => !one.Muted).Sum(one => one.News);
+    public Presence Presence { get; }
     public event Action? Changed;
     public event Action<Conversation, ChatLine>? Arrived;
 
     public NoticeCenter(Dispatcher ui, Func<IslandSettings> settings)
     {
-        _settings = settings; Toasts = new ToastReader(ui);
+        _settings = settings; Presence = new Presence(ui, DateTime.Now); Toasts = new ToastReader(ui);
         Toasts.Arrived += OnToast; Toasts.Changed += () => Changed?.Invoke();
         // Read or cleared somewhere else.
-        Toasts.Remaining += here => { foreach (var one in _all.Where(one => one.Toasts.Count > 0)) if (one.Toasts.RemoveAll(id => !here.Contains(id)) > 0 && one.Toasts.Count == 0) one.Unread = 0; Changed?.Invoke(); };
+        Toasts.Remaining += here => { foreach (var one in _all.Where(one => one.Toasts.Count > 0)) if (one.Toasts.RemoveAll(id => !here.Contains(id)) > 0 && one.Toasts.Count == 0) one.Unread = one.News = 0; Changed?.Invoke(); };
     }
 
     private bool IsMuted(string key) => _settings().ChatsMuted.Split('\n').Contains(key);
+    /// <summary>The list has been looked at: nothing left to announce. The conversations keep their own count.</summary>
+    public void SeeAll()
+    {
+        if (_all.All(one => one.News == 0)) return;
+        foreach (var one in _all) one.News = 0; Changed?.Invoke();
+    }
+
     internal async void OnToast(ToastReader.Toast toast)
     {
+        // What came with the screen off is not news.
+        if (!Presence.Here(toast.At)) return;
         var key = toast.App + "|" + toast.Title; var one = _all.FirstOrDefault(one => one.Key == key);
         if (one is null) _all.Add(one = new Conversation { Key = key, App = toast.App, AppId = toast.AppId, Title = toast.Title });
-        one.Muted = IsMuted(key) || IsMuted(toast.App); one.Unread++; one.Toasts.Add(toast.Id);
+        one.Muted = IsMuted(key) || IsMuted(toast.App); one.Unread++; one.News++; one.Toasts.Add(toast.Id);
         var line = new ChatLine(toast.Body, toast.At); one.Lines.Add(line); if (one.Lines.Count > MostLines) one.Lines.RemoveAt(0);
         Tidy(); if (toast.AppId.Length > 0 && one.Icon is null) one.Icon = (await SourceApp.LoadAsync(toast.AppId)).Icon;
         Arrived?.Invoke(one, line);
@@ -170,9 +184,9 @@ internal sealed class NoticeCenter : IDisposable
     public void MarkRead(Conversation one)
     {
         if (one.Unread == 0) return;
-        one.Unread = 0; ToastReader.Clear(one.Toasts); one.Toasts.Clear(); Changed?.Invoke();
+        one.Unread = one.News = 0; ToastReader.Clear(one.Toasts); one.Toasts.Clear(); Changed?.Invoke();
     }
     public void Dismiss(Conversation one) { MarkRead(one); _all.Remove(one); Changed?.Invoke(); }
     public void Remute() { foreach (var one in _all) one.Muted = IsMuted(one.Key) || IsMuted(one.App); Changed?.Invoke(); }
-    public void Dispose() => Toasts.Dispose();
+    public void Dispose() { Presence.Dispose(); Toasts.Dispose(); }
 }

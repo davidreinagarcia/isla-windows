@@ -19,7 +19,7 @@ Desde la raíz del repo, en Windows. El SDK de .NET 8 se descarga solo en `.tool
 
 Sin Windows (por ejemplo, en la nube) no se puede compilar ni abrir. Sube los cambios y mira la acción «Instalador» en GitHub: compila, comprueba, hace dos fotos y deja el instalador en sus artefactos.
 
-Órdenes útiles: `expand`, `collapse`, `tab Home|Media|Today|Weather|Focus|Clips|Shelf|Undo|Notices|Claude|Tools|Devices|Desktops`, `style Floating|Glass|Notch`, `settings look|behavior|clips|shelf|notices|tools|claude|today|signals|privacy|recent|pets|keys|general|share`. Las demás están en `IslandDebug.cs`.
+Órdenes útiles: `expand`, `collapse`, `tab Home|Media|Today|Weather|Focus|Clips|Shelf|Undo|Notices|Claude|Tools|Devices|Desktops`, `style Floating|Glass|Notch`, `settings look|behavior|clips|shelf|spotify|notices|tools|claude|today|signals|privacy|recent|pets|keys|general|share`, `welcome`. Las demás están en `IslandDebug.cs`.
 
 ## Dónde está cada cosa
 
@@ -35,6 +35,8 @@ Lo que se ve y se usa está en `src/Winisland/Island/`:
 | `IslandControls.cs`, `SettingsKit.cs` | Botones, interruptores, deslizadores y filas de ajustes. Usa estos |
 | `IslandFeatures*.cs` | Une cada función con la isla, los atajos y los ajustes |
 | `IslandSettingsWindow.cs` | La ventana de ajustes, con las páginas General, Atajos y Compartir |
+| `Welcome.cs` | La bienvenida de la primera vez |
+| `SpotifyRemote.cs` | El volumen de los altavoces de Spotify. Cada persona pone su propio Client ID; no metas ninguno en el código |
 | `Weather.cs`, `FocusCard.cs`, `ClipViews.cs`... | Una función por archivo: datos, tarjeta y su parte de `IslandFeatures` |
 | `IslandVerification.cs` | Los tests |
 
@@ -62,6 +64,8 @@ En `src/Winisland/Services/` están los ajustes guardados (`SettingsStore.cs`), 
 5. Añádela a la lista de `Behavior()`, en `IslandSettingsWindow.cs`, para poder ocultarla.
 
 **Un aviso que asoma un momento:** `_island.Announce(new Notice(...))`. **Algo fijo en la isla cerrada:** `_island.SetActivity("id", new Activity(...))`, y `null` para quitarlo.
+
+**La ventana del instalador:** `installer/Winisland.iss`. Sus dibujos, en `installer/arte/`, son capturas de `portada.html` a 560 × 400 y a escala 1, 1,25, 1,5 y 2.
 
 ## Reglas de la casa
 

@@ -46,6 +46,7 @@ internal static class IslandDebug
             case "style": island.DebugStyle(words[1]); break;
             case "hover": island.DebugHover(words[1] == "on"); break;
             case "outputs": island.DebugOutputs(words[1] == "on"); break;
+            case "welcome": ((App)System.Windows.Application.Current).ShowWelcome(); break;
             case "settings": ((App)System.Windows.Application.Current).DebugSettings(words[1]); break;
             case "tray": ((App)System.Windows.Application.Current).DebugTrayStyle(words[1]); break;
             case "clip": return ((App)System.Windows.Application.Current).Features.DebugClip(line.Length > 5 ? line[5..] : "");
@@ -61,6 +62,7 @@ internal static class IslandDebug
             case "pin": return ((App)System.Windows.Application.Current).Features.DebugPin(line.Length > 4 ? line[4..] : "");
             case "tools": return ((App)System.Windows.Application.Current).Features.DebugTools(line.Length > 6 ? line[6..] : "");
             case "notices": return ((App)System.Windows.Application.Current).Features.DebugNotices(line.Length > 8 ? line[8..] : "");
+            case "spotify": return ((App)System.Windows.Application.Current).Features.DebugSpotify(line.Length > 8 ? line[8..] : "");
             case "weather": return ((App)System.Windows.Application.Current).Features.DebugWeather(line.Length > 8 ? line[8..] : "");
             case "pet": return ((App)System.Windows.Application.Current).Features.DebugPet(words[1]);
             case "media": return island.Media.Trace;

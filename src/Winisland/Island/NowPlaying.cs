@@ -25,6 +25,7 @@ internal sealed class NowPlaying : IDisposable
     public MediaSnapshot Track => Concealed && _media.Current.HasSession ? _media.Current with { Title = "Título oculto", Artist = "", Album = "", Artwork = null } : _media.Current;
     internal string Trace => string.Join(" ## ", _media.Trace) + $" ## icon={ArtworkIsIcon} art={_artwork is not null}";
     public bool Active => _media.Current.HasSession;
+    public bool FromSpotify => Active && _source.Contains("spotify", StringComparison.OrdinalIgnoreCase);
     public string AppName { get; private set; } = "";
     public BitmapSource? AppIcon { get; private set; }
     public ImageSource? Artwork => Concealed ? null : _artwork;

@@ -1,4 +1,8 @@
-﻿; La isla en dos clics: «Instalar» y «Abrir». Se compila con: isla.cmd instalador
+﻿; La isla en un clic: «Instalar», y se abre sola. Se compila con: isla.cmd instalador
+; Los dibujos de arte/ son capturas de portada.html a cuatro tamaños (#normal y #none).
+#if Ver < 0x06060000
+  #error Hace falta Inno Setup 6.6 o posterior.
+#endif
 #ifndef PublishDirectory
   #error PublishDirectory must point to a self-contained publish.
 #endif
@@ -49,15 +53,15 @@ UninstallDisplayIcon={app}\Winisland.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-WizardImageFile=portada.bmp
-; One page with everything there is to decide, then the progress, then the end.
+; One window: a button, the progress, and the island opens. Drawn in InitializeWizard.
 DisableWelcomePage=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
-CloseApplications=force
-CloseApplicationsFilter=Winisland.exe
-RestartApplications=no
+DisableFinishedPage=yes
+ShowLanguageDialog=no
+; CloseIsland does it, without asking.
+CloseApplications=no
 VersionInfoVersion={#AppVersion}
 
 [Languages]
@@ -67,16 +71,12 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 SetupAppTitle=Instalar {#AppName}
 SetupWindowTitle=Instalar {#AppName}
 UninstallAppFullTitle=Desinstalar {#AppName}
-WelcomeLabel1=Vas a instalar {#AppName}
-FinishedHeadingLabel={#AppName} ya está instalada
-FinishedLabel=Está arriba, en el centro de la pantalla. Deja el ratón encima para abrirla.%n%nPara cambiar algo o quitarla, pulsa la rueda de la isla.
-FinishedLabelNoIcons=Está arriba, en el centro de la pantalla. Deja el ratón encima para abrirla.%n%nPara cambiar algo o quitarla, pulsa la rueda de la isla.
-ClickFinish=
 ConfirmUninstall=¿Quitar %1 de este equipo?
 UninstalledAll=%1 ya no está en este equipo. Gracias por probarla.
 UninstalledMost=%1 ya no está en este equipo, aunque han quedado algunos archivos en su carpeta. Puedes borrarlos a mano.
 
 [Files]
+Source: "arte\*.png"; Flags: dontcopy
 Source: "{#PublishDirectory}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [InstallDelete]
@@ -90,7 +90,8 @@ Name: "{userprograms}\{#AppName}"; Filename: "{app}\Winisland.exe"
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\CDP"; ValueType: dword; ValueName: "DragTrayEnabled"; ValueData: "0"; Check: WantsDropTrayOff
 
 [Run]
-Filename: "{app}\Winisland.exe"; Description: "Abrir {#AppName}"; Flags: nowait postinstall skipifsilent
+; --installed: the island says it is ready, since this window closes by itself.
+Filename: "{app}\Winisland.exe"; Parameters: "--installed"; Flags: nowait skipifsilent
 
 [Code]
 const
@@ -103,8 +104,11 @@ const
   RunningName = 'Local\Winisland.Desktop';
 
 var
-  StartupConfigurationFailed, ForgetData: Boolean;
+  StartupConfigurationFailed, ForgetData, DropTrayUnsafe: Boolean;
   StartupBox, DropTrayBox: TNewCheckBox;
+  Art, ArtBusy: TBitmapImage;
+  Subtitle, Note, OptionsLink, Button, Rail, Fill: TLabel;
+  Options: TPanel;
 
 function OpenEvent(Access: LongWord; Inherit: BOOL; Name: String): THandle; external 'OpenEventW@kernel32.dll stdcall';
 function SetEvent(Event: THandle): BOOL; external 'SetEvent@kernel32.dll stdcall';
@@ -172,7 +176,7 @@ end;
 
 function WantsDropTrayOff: Boolean;
 begin
-  if not IsWindows11 then Result := False
+  if not IsWindows11 or DropTrayUnsafe then Result := False
   else if WizardSilent then Result := ExpandConstant('{param:BANDEJA|1}') = '1'
   else Result := DropTrayBox.Checked;
 end;
@@ -198,20 +202,16 @@ begin
     Exit;
   end;
 
+  { Without a backup to go back to, that setting is left alone. It is not worth stopping for. }
   OriginalPresent := 0;
   if RegValueExists(HKCU, DropTrayKey, 'DragTrayEnabled') then begin
-    if not RegQueryDWordValue(HKCU, DropTrayKey, 'DragTrayEnabled', OriginalValue) then begin
-      Result := 'No se ha podido leer el ajuste de la bandeja de arrastre de Windows. Desmarca esa casilla e inténtalo otra vez.';
-      Exit;
-    end;
     OriginalPresent := 1;
-    if not RegWriteDWordValue(HKCU, BackupKey, 'DropTrayOriginalValue', OriginalValue) then begin
-      Result := 'No se ha podido guardar el ajuste anterior de la bandeja de arrastre de Windows. Desmarca esa casilla e inténtalo otra vez.';
-      Exit;
-    end;
+    if not RegQueryDWordValue(HKCU, DropTrayKey, 'DragTrayEnabled', OriginalValue) then DropTrayUnsafe := True
+    else if not RegWriteDWordValue(HKCU, BackupKey, 'DropTrayOriginalValue', OriginalValue) then DropTrayUnsafe := True;
   end;
-  if not RegWriteDWordValue(HKCU, BackupKey, 'DropTrayOriginalPresent', OriginalPresent) then
-    Result := 'No se ha podido guardar el ajuste anterior de la bandeja de arrastre de Windows. Desmarca esa casilla e inténtalo otra vez.';
+  if not DropTrayUnsafe then
+    if not RegWriteDWordValue(HKCU, BackupKey, 'DropTrayOriginalPresent', OriginalPresent) then DropTrayUnsafe := True;
+  if DropTrayUnsafe then begin Log('Could not back up the Drop tray setting: leaving it alone.'); Exit; end;
   Log(Format('Saved Drop tray original presence: %d', [OriginalPresent]));
 end;
 
@@ -313,29 +313,110 @@ begin
     RegDeleteValue(HKCU, StartupKey, 'Winisland');
 end;
 
+{ The window. Inno's own pages stay underneath, hidden: they do the work. }
+
+procedure InstallNow(Sender: TObject);
+begin
+  if WizardForm.CurPageID = wpWelcome then WizardForm.NextButton.OnClick(WizardForm.NextButton);
+end;
+
+procedure ToggleOptions(Sender: TObject);
+begin
+  Options.Visible := not Options.Visible;
+  if Options.Visible then begin
+    WizardForm.ClientHeight := Art.Height + Options.Height; WizardForm.Top := WizardForm.Top - Options.Height div 2;
+  end else begin
+    WizardForm.ClientHeight := Art.Height; WizardForm.Top := WizardForm.Top + Options.Height div 2;
+  end;
+end;
+
+{ The size drawn closest to this screen's scale, so nothing looks blurred. }
+function Picture(Name: String): TBitmapImage;
+var
+  Size: String;
+begin
+  if ScaleX(100) <= 110 then Size := '100' else if ScaleX(100) <= 135 then Size := '125' else if ScaleX(100) <= 170 then Size := '150' else Size := '200';
+  ExtractTemporaryFile(Name + '-' + Size + '.png');
+  Result := TBitmapImage.Create(WizardForm);
+  Result.Parent := WizardForm;
+  Result.SetBounds(0, 0, WizardForm.ClientWidth, ScaleY(400));
+  Result.Stretch := True;
+  Result.PngImage.LoadFromFile(ExpandConstant('{tmp}\' + Name + '-' + Size + '.png'));
+end;
+
+function Words(Text: String; Top, Size: Integer; Color: TColor): TLabel;
+begin
+  Result := TLabel.Create(WizardForm);
+  Result.Parent := WizardForm;
+  Result.AutoSize := False;
+  Result.Transparent := True;
+  Result.Alignment := taCenter;
+  Result.WordWrap := True;
+  Result.Font.Name := 'Segoe UI';
+  Result.Font.Size := Size;
+  Result.Font.Color := Color;
+  Result.Caption := Text;
+  Result.SetBounds(ScaleX(30), ScaleY(Top), WizardForm.ClientWidth - ScaleX(60), ScaleY(Size * 2 + 6));
+end;
+
+function Bar(Width: Integer; Color: TColor): TLabel;
+begin
+  Result := TLabel.Create(WizardForm);
+  Result.Parent := WizardForm;
+  Result.AutoSize := False;
+  Result.Transparent := False;
+  Result.Color := Color;
+  Result.SetBounds(ScaleX(130), ScaleY(286), Width, ScaleY(6));
+  Result.Visible := False;
+end;
+
 function Box(Caption: String; Top: Integer): TNewCheckBox;
 begin
   Result := TNewCheckBox.Create(WizardForm);
-  Result.Parent := WizardForm.WelcomePage;
-  Result.Left := WizardForm.WelcomeLabel2.Left;
-  Result.Top := Top;
-  Result.Width := WizardForm.WelcomeLabel2.Width;
-  Result.Height := ScaleY(20);
+  Result.Parent := Options;
+  Result.SetBounds(ScaleX(40), ScaleY(Top), Options.Width - ScaleX(60), ScaleY(20));
   Result.Caption := Caption;
   Result.Checked := True;
 end;
 
 procedure InitializeWizard;
 var
-  Bottom: Integer;
+  Title: TLabel;
 begin
-  Bottom := WizardForm.WelcomePage.ClientHeight - ScaleY(64);
-  { Without Inno's own closing line, which talks about a button that is not there. }
-  WizardForm.WelcomeLabel2.Caption := 'Música, portapapeles, capturas, agenda y más, en una isla arriba de la pantalla.' + #13#10#13#10 +
-    'Pulsa Instalar y ya está. No hacen falta permisos de administrador, y se quita cuando quieras desde sus Ajustes.';
-  WizardForm.WelcomeLabel2.Height := Bottom - WizardForm.WelcomeLabel2.Top - ScaleY(8);
-  StartupBox := Box('Abrirla al encender el ordenador', Bottom);
-  DropTrayBox := Box('Que la bandeja de arrastre de Windows no la tape', Bottom + ScaleY(26));
+  WizardForm.OuterNotebook.Hide;
+  WizardForm.Bevel.Hide;
+  { Kept out of sight, not hidden: Enter, Esc and screen readers use them. }
+  WizardForm.NextButton.Anchors := [akLeft, akTop];
+  WizardForm.CancelButton.Anchors := [akLeft, akTop];
+  WizardForm.NextButton.Left := -ScaleX(500);
+  WizardForm.CancelButton.Left := -ScaleX(500);
+  WizardForm.ClientWidth := ScaleX(560);
+  WizardForm.ClientHeight := ScaleY(400);
+  WizardForm.Position := poScreenCenter;
+
+  ArtBusy := Picture('instalando'); ArtBusy.Visible := False;
+  Art := Picture('inicio');
+
+  Title := Words('{#AppName}', 136, 24, clWhite); Title.Font.Style := [fsBold];
+  Subtitle := Words('Tu música, lo que copias y tu agenda, arriba de la pantalla.', 194, 11, clWhite);
+  Note := Words('Gratis. Se abre sola al encender el ordenador y se quita cuando quieras.', 334, 9, $FFE6E0);
+  OptionsLink := Words('Opciones', 360, 9, clWhite);
+  OptionsLink.SetBounds(ScaleX(230), ScaleY(360), ScaleX(100), ScaleY(22));
+  OptionsLink.Font.Style := [fsUnderline]; OptionsLink.Cursor := crHand; OptionsLink.OnClick := @ToggleOptions;
+
+  { The button is in the drawing. This is where it can be pressed. }
+  Button := Words('', 262, 9, clWhite);
+  Button.SetBounds(ScaleX(170), ScaleY(262), ScaleX(220), ScaleY(54));
+  Button.Cursor := crHand; Button.OnClick := @InstallNow;
+
+  Rail := Bar(ScaleX(300), $B4756A);
+  Fill := Bar(0, clWhite);
+
+  Options := TPanel.Create(WizardForm);
+  Options.Parent := WizardForm; Options.BevelOuter := bvNone; Options.Visible := False;
+  Options.SetBounds(0, ScaleY(400), WizardForm.ClientWidth, ScaleY(76));
+  StartupBox := Box('Abrirla al encender el ordenador', 14);
+  DropTrayBox := Box('Que la bandeja de arrastre de Windows no la tape', 42);
   DropTrayBox.Visible := IsWindows11;
 end;
 
@@ -345,5 +426,22 @@ begin
     WizardForm.NextButton.Caption := '&Instalar';
     WizardForm.ActiveControl := WizardForm.NextButton;
   end;
-  if CurPageID = wpFinished then WizardForm.NextButton.Caption := '&Terminar';
+  if ((CurPageID = wpPreparing) or (CurPageID = wpInstalling)) and not ArtBusy.Visible then begin
+    if Options.Visible then ToggleOptions(nil);
+    ArtBusy.Visible := True; Art.Visible := False; Button.Visible := False;
+    OptionsLink.Visible := False; Note.Visible := False; Rail.Visible := True; Fill.Visible := True;
+    Subtitle.Caption := 'Instalando. Son unos segundos.';
+    WizardForm.Refresh;
+  end;
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if MaxProgress > 0 then Fill.Width := Round(1.0 * Rail.Width * CurProgress / MaxProgress);
+end;
+
+{ Nothing has been done yet, so closing the window needs no questions. }
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if CurPageID = wpWelcome then Confirm := False;
 end;

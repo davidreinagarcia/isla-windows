@@ -308,6 +308,8 @@ internal sealed class MediaCard : Grid, IIslandCard
 {
     private readonly NowPlaying _media;
     private readonly SystemAudio _audio;
+    private SpotifyRemote? _spotify;
+    private readonly TextBlock _place = Glyphs.Label("", 11, FontWeights.Medium, Ink.Tertiary);
     private readonly ArtworkView _art = new(60, 13, true);
     private readonly TextBlock _title = Glyphs.Label("", 15, FontWeights.SemiBold), _artist = Glyphs.Label("", 13, FontWeights.Normal, Ink.Secondary);
     private readonly TextBlock _elapsed = Glyphs.Label("", 11, FontWeights.Medium, Ink.Tertiary, true), _left = Glyphs.Label("", 11, FontWeights.Medium, Ink.Tertiary, true);
@@ -360,8 +362,8 @@ internal sealed class MediaCard : Grid, IIslandCard
         _scrubber.Committed += value => { _media.Seek(value * _media.Track.Duration.TotalSeconds); _seekUntil = Environment.TickCount64 + 900; _seeking = value * _media.Track.Duration.TotalSeconds; ShowTime(); };
 
         var controls = new Grid(); SetRow(controls, 2); _player.Children.Add(controls);
-        _mute = new IslandButton(ButtonLook.Icon, 28, 28, _speaker, "Silenciar"); _mute.Click += (_, _) => _audio.ToggleMute();
-        _volume.Margin = new Thickness(6, 0, 0, 0); _volume.Dragging += _audio.SetVolume;
+        _mute = new IslandButton(ButtonLook.Icon, 28, 28, _speaker, "Silenciar"); _mute.Click += (_, _) => { if (Far is null) _audio.ToggleMute(); else _spotify!.ToggleMute(); };
+        _volume.Margin = new Thickness(6, 0, 0, 0); _volume.Dragging += value => { if (Far is null) _audio.SetVolume(value); else _spotify!.SetVolume(value); };
         controls.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, Children = { _mute, _volume } });
         _previous = new IslandButton(ButtonLook.Icon, 34, 34, Glyphs.Back(14), "Anterior"); _previous.Click += (_, _) => _media.Previous();
         _next = new IslandButton(ButtonLook.Icon, 34, 34, Glyphs.Forward(14), "Siguiente"); _next.Click += (_, _) => _media.Next();
@@ -371,6 +373,8 @@ internal sealed class MediaCard : Grid, IIslandCard
         _output = new IslandButton(ButtonLook.Icon, 28, 28, _outputIcon, "Salida de audio") { HorizontalAlignment = HorizontalAlignment.Right };
         _output.Click += (_, _) => OpenOutputs();
         controls.Children.Add(_output);
+        // Which speaker the volume belongs to, when it is not this computer's.
+        _place.HorizontalAlignment = HorizontalAlignment.Right; _place.Margin = new Thickness(0, 0, 34, 0); _place.MaxWidth = 116; _place.IsHitTestVisible = false; controls.Children.Add(_place);
 
         _empty = new EmptyCard(Glyphs.Music, "No suena nada", "Pon algo en Spotify, el navegador o cualquier reproductor.");
         Children.Add(_player); Children.Add(_empty); Children.Add(_outputs);
@@ -391,10 +395,14 @@ internal sealed class MediaCard : Grid, IIslandCard
 
     private long _seekUntil;
 
+    public void Use(SpotifyRemote spotify) { _spotify = spotify; spotify.Changed += OutputsChanged; }
+    /// Spotify sounding on another device, or null when the Windows volume is the right one.
+    private SpotifyDevice? Far => _media.FromSpotify && _spotify is { Elsewhere: true } ? _spotify.Device : null;
+
     /// The clock only runs while the card can be seen and time is passing.
     public void SetVisible(bool visible)
     {
-        _visible = visible;
+        _visible = visible; _spotify?.Watch(visible && _media.FromSpotify);
         if (visible && _media.Track.IsPlaying) { ShowTime(); _ticker.Start(); } else _ticker.Stop();
     }
     private bool _visible;
@@ -424,12 +432,13 @@ internal sealed class MediaCard : Grid, IIslandCard
 
     public void UpdateAudio()
     {
-        var silent = _audio.Muted || _audio.Volume < 0.001;
-        if (!_volume.IsDragging) _volume.Value = silent ? 0 : _audio.Volume;
-        _volume.IsEnabled = _mute.IsEnabled = _audio.Available;
-        _speaker.Text = silent ? Glyphs.Mute : _audio.Volume < 0.34 ? Glyphs.Volume1 : _audio.Volume < 0.67 ? Glyphs.Volume2 : Glyphs.Volume3;
+        var far = Far; var level = far?.Volume ?? _audio.Volume; var silent = far is null && _audio.Muted || level < 0.001;
+        if (!_volume.IsDragging) _volume.Value = silent ? 0 : level;
+        _volume.IsEnabled = _mute.IsEnabled = far?.CanSet ?? _audio.Available;
+        _place.Text = far?.Name ?? ""; _place.Visibility = far is null ? Visibility.Collapsed : Visibility.Visible;
+        _speaker.Text = silent ? Glyphs.Mute : level < 0.34 ? Glyphs.Volume1 : level < 0.67 ? Glyphs.Volume2 : Glyphs.Volume3;
         _speaker.Foreground = silent ? Ink.Tertiary : Ink.Secondary;
-        _outputIcon.Text = _audio.CurrentGlyph;
+        _outputIcon.Text = far is null ? _audio.CurrentGlyph : Glyphs.Speaker;
     }
 
     private void ShowTime()
@@ -478,12 +487,13 @@ internal sealed class MediaCard : Grid, IIslandCard
         back.Click += (_, _) => CloseOutputs();
         var title = Glyphs.Label("Salida de audio", 13, FontWeights.SemiBold); title.Margin = new Thickness(34, 0, 0, 0);
         _outputs.Children.Add(new Grid { Height = 26, Margin = new Thickness(0, 0, 0, 8), Children = { back, title } });
-        foreach (var output in _audio.Outputs().Take(6)) _outputs.Children.Add(OutputButton(output));
+        var far = Far; if (far is not null) _outputs.Children.Add(OutputButton(new AudioOutput("", far.Name, Glyphs.Speaker, true)));
+        foreach (var output in _audio.Outputs().Take(far is null ? 6 : 5)) _outputs.Children.Add(OutputButton(far is null ? output : output with { Current = false }));
     }
 
     private IslandButton OutputButton(AudioOutput output)
     {
-        var (name, kind) = SystemAudio.Split(output.Name);
+        var (name, kind) = output.Id.Length == 0 ? (output.Name, "Suena aquí. Se cambia desde Spotify") : SystemAudio.Split(output.Name);
         var row = new Grid();
         row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(44) }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(34) });
         row.Children.Add(Glyphs.Icon(output.Glyph, 16, output.Current ? Ink.Primary : Ink.Secondary));

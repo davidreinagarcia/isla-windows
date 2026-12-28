@@ -68,6 +68,7 @@ internal sealed class IslandWindow : Window
     private Color[]? _backdrop;
     private IntPtr _handle;
     public event Action? SettingsRequested;
+    public event Action? Opened;
 
     /// Content that materialises: fade, a touch of scale and blur together.
     private sealed class Layer
@@ -186,6 +187,7 @@ internal sealed class IslandWindow : Window
     internal IslandModel Model => _model;
     internal NowPlaying Media => _media;
     internal SystemAudio Audio => _audio;
+    internal void UseSpotify(SpotifyRemote spotify) => _mediaCard.Use(spotify);
     internal void DebugStyle(string style) => _settings.Update(_settings.Current with { IslandStyle = style });
     internal void DebugHover(bool hovering) { _model.Hovering = hovering; SetHover(); }
 
@@ -592,7 +594,7 @@ internal sealed class IslandWindow : Window
         // Open on what it was showing: the notice, the activity, or the music.
         var start = tab ?? (_model.Mode == IslandMode.Peek ? _noticeShown?.Tab : _model.ActivityShown ? _activity?.Tab : null) ?? (_model.MediaActive && _model.MediaPlaying && !_settings.Current.OpenAtHome ? IslandTab.Media : IslandTab.Home);
         _model.Tab = _header.Shows(start) ? start : IslandTab.Home;
-        _model.Expanded = true; _model.Peeking = false; _peekTimer.Stop();
+        _model.Expanded = true; _model.Peeking = false; _peekTimer.Stop(); Opened?.Invoke();
         _mediaCard.CloseOutputs(animate: false);
         ShowTab(_model.Tab, 0); _header.Select(_model.Tab, false);
         _mediaCard.Update(); Wake(_model.Tab); UpdateCardHeight();

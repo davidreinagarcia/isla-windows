@@ -15,6 +15,7 @@ internal static class Installation
 
     // Sharing. The link comes from Isla.props, so every version of the island shares itself.
     public static string ShareUrl { get; } = typeof(Installation).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(one => one.Key == "ShareUrl")?.Value ?? "";
+    public static string Name { get; } = typeof(Installation).Assembly.GetCustomAttribute<AssemblyProductAttribute>()?.Product is { Length: > 0 } name ? name : "Isla";
     public static string Invitation(string url) =>
         $"Prueba Isla, una isla dinámica para Windows: música, portapapeles, capturas, agenda y más, arriba de la pantalla. Es gratis.\n\nSe descarga aquí: {url}\n\nLa primera vez, Windows dirá que no la conoce. Pulsa «Más información» y luego «Ejecutar de todas formas».";
     public static string WhatsAppLink(string text) => "https://wa.me/?text=" + Uri.EscapeDataString(text);

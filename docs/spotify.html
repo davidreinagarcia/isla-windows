@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conectar Spotify con la isla</title>
+<meta name="description" content="Cómo hacer que la isla mueva el volumen de Spotify en Alexa, la tele u otro altavoz.">
+<link rel="icon" href="images/icono.png">
+<style>
+  :root { --ink: #1b1730; --soft: #5b5672; --page: #fbf8f6; --line: #e6dfe0; --card: #fff; --go: #1b1730; --go-ink: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #f4f0f6; --soft: #aaa4bb; --page: #131119; --line: #2c2838; --card: #1c1925; --go: #fff; --go-ink: #1b1730; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  .sky { position: relative; overflow: hidden; background: linear-gradient(172deg, #f2a380 0%, #b9799f 42%, #464ebe 100%); color: #fff; padding: 0 20px 150px; text-align: center; }
+  .sky svg { position: absolute; left: 0; bottom: -1px; width: 100%; height: 130px; display: block; }
+  .sky svg .last { fill: var(--page); }
+  .island { display: block; width: min(658px, 100%); height: auto; margin: 0 auto; border-radius: 0 0 44px 44px; box-shadow: 0 24px 60px rgba(20, 10, 50, .4); }
+  h1 { font: 700 clamp(38px, 7vw, 62px)/1.05 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; margin: 52px 0 14px; text-wrap: balance; }
+  .lead { max-width: 34em; margin: 0 auto 30px; font-size: 19px; line-height: 1.5; text-wrap: balance; }
+  .get { display: inline-block; background: #fff; color: #1b1730; font-weight: 650; font-size: 19px; text-decoration: none; padding: 16px 34px; border-radius: 999px; box-shadow: 0 8px 24px rgba(20, 10, 50, .28); transition: transform .2s cubic-bezier(.3, 1.6, .6, 1); }
+  .get:hover { transform: scale(1.035); } .get:active { transform: scale(.98); }
+  .small { font-size: 15px; margin: 14px 0 0; }
+  main { max-width: 760px; margin: 0 auto; padding: 8px 20px 72px; position: relative; }
+  h2 { font: 650 28px/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; margin: 56px 0 18px; text-wrap: balance; }
+  ol { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+  ol li { counter-increment: step; position: relative; padding: 0 0 22px 56px; }
+  ol li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--page); font-weight: 650; display: grid; place-items: center; }
+  ol li:not(:last-child)::after { content: ""; position: absolute; left: 17px; top: 42px; bottom: 6px; width: 2px; background: var(--line); }
+  li b:first-child { display: block; font-size: 19px; line-height: 36px; }
+  p { margin: 0 0 14px; } li p { margin: 0; color: var(--soft); }
+  .key { white-space: nowrap; font-weight: 600; color: var(--ink); }
+  details { border-top: 1px solid var(--line); padding: 14px 0; } details:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; font-weight: 600; } details p { color: var(--soft); margin: 10px 0 2px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+  .shots figure { margin: 0; } .shots img { width: 100%; height: auto; border-radius: 0 0 22px 22px; display: block; } .shots figcaption { color: var(--soft); font-size: 15px; margin-top: 10px; }
+  .prompt { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin: 0 0 14px; overflow-wrap: anywhere; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 10px 22px; background: var(--go); color: var(--go-ink); cursor: pointer; }
+  a { color: inherit; } :focus-visible { outline: 3px solid #f2a380; outline-offset: 3px; }
+  footer { color: var(--soft); font-size: 15px; margin-top: 56px; }
+  .step { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 8px 28px; align-items: center; } .step .draw { grid-column: 2; grid-row: 1 / span 2; }
+  .draw { border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: var(--card); font: 13px/1.45 "Segoe UI", system-ui, sans-serif; user-select: none; }
+  .draw .in { padding: 14px 16px; } .draw .row { display: flex; align-items: center; gap: 10px; }
+  .blue { background: #0b5cad; color: #fff; border-color: #0b5cad; } .blue .in { padding: 16px; } .blue strong { font-size: 15px; font-weight: 600; display: block; margin-bottom: 6px; }
+  .blue .btns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; } .blue .btn { border: 1px solid rgba(255, 255, 255, .75); padding: 4px 10px; font-size: 12px; opacity: .6; }
+  .hit { position: relative; box-shadow: 0 0 0 3px #ffb56b; border-radius: 4px; opacity: 1 !important; } u.hit { padding: 0 3px; }
+  .file { width: 26px; height: 32px; border-radius: 5px; background: linear-gradient(140deg, #ffb36b, #e8627a); flex: none; }
+  .mini { background: linear-gradient(172deg, #f2a380, #b9799f 42%, #464ebe); color: #fff; text-align: center; padding: 0 0 18px; } .mini i { display: block; width: 104px; height: 34px; margin: 0 auto 12px; border-radius: 0 0 12px 12px; background: #17131f; } .mini b { display: block; font-size: 17px; line-height: 1.3; }
+  .mini span { display: inline-block; margin-top: 12px; background: #fff; color: #1b1730; font-weight: 600; border-radius: 99px; padding: 6px 28px; }
+  .started { display: none; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; margin: 28px 0 0; } .started:target, .started.on { display: block; }
+  @media (max-width: 640px) { .step { grid-template-columns: 1fr; } .step .draw { grid-column: 1; grid-row: auto; margin-top: 8px; } }
+  @media (prefers-reduced-motion: reduce) { .get { transition: none; } }
+  main { padding-top: 48px; } h1 { font-size: clamp(32px, 6vw, 46px); margin: 0 0 14px; } .top { color: var(--soft); font-size: 18px; max-width: 36em; }
+  .form { padding: 14px 16px; } .form label { display: block; color: var(--soft); font-size: 12px; margin: 10px 0 3px; } .form label:first-child { margin-top: 0; } .form div { border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; overflow-wrap: anywhere; }
+  .copy { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 10px; } code { font: 15px Consolas, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; color: var(--ink); overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <p><a href="./">Isla para Windows</a></p>
+  <h1>Conectar Spotify</h1>
+  <p class="top">Para que la barra de volumen de la isla mueva el de tu Alexa, tu tele u otro altavoz. Se hace una vez y lleva unos cinco minutos.</p>
+  <p class="top"><b>Necesitas Spotify Premium.</b> Si solo escuchas música en el ordenador, no hace falta que hagas nada: ya funciona.</p>
+
+  <h2>Los pasos</h2>
+  <ol>
+    <li><b>Abre los ajustes de la isla</b><p>Pulsa la rueda de la isla y entra en <span class="key">Spotify</span>. Deja esa ventana abierta: volverás a ella.</p></li>
+    <li><b>Entra en la página de Spotify</b><p>Abre <a href="https://developer.spotify.com/dashboard/create" target="_blank" rel="noopener">Spotify para desarrolladores</a> e inicia sesión con tu cuenta de siempre. La primera vez te pedirá aceptar unas condiciones. No tienes que saber programar.</p></li>
+    <li><div class="step"><b>Rellena el formulario</b>
+      <p>La página está en inglés. En los dos primeros campos escribe lo que quieras. En <span class="key">Redirect URIs</span> pega la dirección de abajo y, si hay un botón <span class="key">Add</span>, púlsalo. Si pregunta qué API vas a usar, marca <span class="key">Web API</span>. Acepta las condiciones y pulsa <span class="key">Save</span>.</p>
+      <div class="draw form" aria-hidden="true"><label>App name</label><div>Mi isla</div><label>App description</label><div>Para mi ordenador</div><label>Redirect URIs</label><div class="hit">http://127.0.0.1:8912/callback</div></div></div>
+      <div class="copy"><code id="uri">http://127.0.0.1:8912/callback</code><button type="button" id="copy">Copiar</button></div></li>
+    <li><div class="step"><b>Copia el Client ID</b>
+      <p>Al guardar se abre la página de tu app. Copia el <span class="key">Client ID</span>, que son 32 letras y números, y pégalo en los ajustes de la isla. El <span class="key">Client secret</span> no hace falta: es como una contraseña, no se lo des a nadie.</p>
+      <div class="draw form" aria-hidden="true"><label>Client ID</label><div class="hit">3f8a…c21e</div><label>Client secret</label><div style="opacity:.45">View client secret</div></div></div></li>
+    <li><b>Pulsa Conectar</b><p>Se abre Spotify para pedirte permiso. Pulsa <span class="key">Aceptar</span> y ya está. Pon música en tu altavoz, abre la isla y mueve la barra.</p></li>
+  </ol>
+
+  <h2>Si algo falla</h2>
+  <details><summary>Pone «INVALID_CLIENT: Invalid redirect URI»</summary><p>La dirección no está bien guardada. En la página de tu app, pulsa Edit y comprueba que en Redirect URIs pone exactamente http://127.0.0.1:8912/callback, sin espacios ni barra al final. Guarda y pulsa Conectar otra vez.</p></details>
+  <details><summary>Pone «INVALID_CLIENT: Invalid client»</summary><p>El Client ID no es correcto. Suele pasar al copiar el Client secret por error, porque se parecen.</p></details>
+  <details><summary>Está conectado, pero la barra no mueve mi altavoz</summary><p>Comprueba que la música suena desde Spotify en ese altavoz, y que en la isla sale su nombre junto a la barra. Algunos altavoces no dejan que otras apps cambien su volumen; en ese caso la barra sale apagada.</p></details>
+  <details><summary>La isla dice que se ha desconectado</summary><p>Es normal: Spotify pide permiso otra vez cada seis meses. Vuelve a pegar el mismo Client ID y pulsa Conectar.</p></details>
+  <details><summary>¿Por qué tengo que crear mi propia app?</summary><p>Spotify solo deja abrir una app a todo el mundo si detrás hay una empresa registrada. Con la tuya, además, el permiso queda entre tú y Spotify.</p></details>
+  <details><summary>¿Cómo lo quito?</summary><p>En la isla, Ajustes, Spotify, Desconectar. También puedes retirar el permiso en <a href="https://www.spotify.com/account/apps/">tu cuenta de Spotify</a>.</p></details>
+
+  <footer>Este proyecto no tiene relación con Spotify ni con Amazon.</footer>
+</main>
+<script>
+  document.getElementById('copy').addEventListener('click', async event => {
+    const code = document.getElementById('uri');
+    try { await navigator.clipboard.writeText(code.textContent); event.target.textContent = 'Copiada'; }
+    catch { getSelection().selectAllChildren(code); event.target.textContent = 'Pulsa Ctrl+C'; }
+    setTimeout(() => event.target.textContent = 'Copiar', 2000);
+  });
+</script>
+</body>
+</html>

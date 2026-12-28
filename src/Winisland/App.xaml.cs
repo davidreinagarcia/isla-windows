@@ -126,9 +126,12 @@ public partial class App : Application
             catch (Exception ex) { Log.Error("Save first launch", ex); }
         }
         var args = Environment.GetCommandLineArgs();
-        if ((firstLaunch && !args.Contains("--background")) || args.Contains("--settings")) OpenSettings();
+        if (args.Contains("--settings")) OpenSettings();
+        else if (firstLaunch && !args.Contains("--background")) ShowWelcome();
         _hotkeys?.Apply();
         if (firstLaunch) _island.Announce(new Island.Notice(Island.Glyphs.Settings, Island.Ink.WhiteColor(1), "La isla vive aquí", "Deja el ratón encima para abrirla", Island.IslandTab.Home, 9));
+        // The installer closes by itself: this is how it says it has finished.
+        else if (args.Contains("--installed")) _island.Announce(new Island.Notice(Island.Glyphs.Check, Island.Ink.WhiteColor(1), "Todo listo", "Ya tienes la última versión", Island.IslandTab.Home, 6));
         ReleaseMemory();
         var mediaStartup = _media.InitializeAsync();
         await Task.WhenAll(mediaStartup, Task.Run(() =>
@@ -185,6 +188,15 @@ public partial class App : Application
     {
         foreach (var item in _trayMenu!.Items.OfType<Forms.ToolStripMenuItem>().SelectMany(item => item.DropDownItems.OfType<Forms.ToolStripMenuItem>()))
             if ((string?)item.Tag == id) item.PerformClick();
+    }
+
+    internal void ShowWelcome()
+    {
+        if (_island is null || _settings is null) return;
+        var keys = _settings.Current.HotkeyClipboard;
+        var welcome = new Island.Welcome(Installation.Name, keys.Replace("+", " + ")); welcome.SettingsRequested += page => { OpenSettings(); _settingsWindow!.Open(page); };
+        _island.Opened += welcome.Learnt; welcome.Closed += (_, _) => { if (_island is not null) _island.Opened -= welcome.Learnt; ReleaseMemory(); };
+        welcome.Show();
     }
 
     private void OpenSettings()

@@ -35,11 +35,12 @@ internal sealed class NoticesCard : Grid, IIslandCard
     {
         if (_visible == visible) return;
         _visible = visible;
-        if (visible) Refresh();
+        if (visible) { _center.SeeAll(); Read?.Invoke(); Refresh(); }
     }
     /// <summary>Goes straight to one conversation.</summary>
     public void Show(Conversation one) => Go(one.Key);
     public string? Showing => _visible ? _open : null;
+    public bool Listing => _visible && _open is null;
 
     private void Go(string? key)
     {
@@ -145,7 +146,7 @@ internal sealed partial class IslandFeatures
     {
         _notices = new NoticeCenter(_ui, () => _settings.Current); _noticesCard = new NoticesCard(_notices, () => _settings.Current.NoticeText);
         _noticesCard.OpenApp += id => { if (id.Length > 0) { _island.Collapse(); SourceApp.Open(id); } };
-        _noticesCard.MuteRequested += one => Mute(one.Key, !one.Muted); _noticesCard.Read += () => { foreach (var one in _notices.All) if (one.Unread == 0) _gate.Seen(one.Key); };
+        _noticesCard.MuteRequested += one => Mute(one.Key, !one.Muted); _noticesCard.Read += () => { foreach (var one in _notices.All) if (one.News == 0) _gate.Seen(one.Key); };
         _island.AddCard(IslandTab.Notices, _noticesCard); _notices.Changed += ShowNotices; _notices.Arrived += TellNotice; _settings.Changed += OnNoticeSettings; OnNoticeSettings(null, EventArgs.Empty);
     }
     private void OnNoticeSettings(object? sender, EventArgs args)
@@ -160,7 +161,9 @@ internal sealed partial class IslandFeatures
 
     private void ShowNotices()
     {
-        var unread = _notices.Unread; _island.SetBadge(IslandTab.Notices, unread > 0); _home?.Poke();
+        // On screen already: seen as it comes.
+        if (_noticesCard.Listing && _island.Model.Expanded && _notices.News > 0) { _notices.SeeAll(); return; }
+        var unread = _notices.News; _island.SetBadge(IslandTab.Notices, unread > 0); _home?.Poke();
         _island.SetActivity("notices", unread == 0 ? null : new Activity("notices", 8, IslandTab.Notices, "\uE8BD", NoticesCard.Green) { Text = unread > 99 ? "99+" : unread.ToString() });
     }
 
@@ -168,15 +171,16 @@ internal sealed partial class IslandFeatures
     {
         if (one.Muted) return;
         if (_noticesCard.Showing == one.Key && _island.Model.Expanded) { _notices.MarkRead(one); return; }
+        if (_noticesCard.Listing && _island.Model.Expanded) return;
         bool Same(Notice notice) => notice.Id == one.Key;
         var how = _gate.Decide(one.Key, DateTime.Now, _island.Showing(Same)); if (how == Say.Quiet) return;
         var text = _settings.Current.NoticeText ? line.Text.ReplaceLineEndings(" ") : "Mensaje nuevo";
         if (how == Say.Digest)
         {
-            var chats = _notices.All.Count(chat => chat.Unread > 0 && !chat.Muted);
-            _island.Announce(new Notice("\uE8BD", NoticesCard.Green, $"{_notices.Unread} mensajes", $"En {chats} conversaciones", IslandTab.Notices, 4)); return;
+            var chats = _notices.All.Count(chat => chat.News > 0 && !chat.Muted);
+            _island.Announce(new Notice("\uE8BD", NoticesCard.Green, $"{_notices.News} mensajes", $"En {chats} conversaciones", IslandTab.Notices, 4)); return;
         }
-        var notice = new Notice("\uEA8F", NoticesCard.Green, one.Title, one.Unread > 1 ? $"{one.Unread} nuevos · {text}" : text, IslandTab.Notices, 5)
+        var notice = new Notice("\uEA8F", NoticesCard.Green, one.Title, one.News > 1 ? $"{one.News} nuevos · {text}" : text, IslandTab.Notices, 5)
         { Id = one.Key, Picture = one.Icon, Opened = () => _noticesCard.Show(one) };
         if (how == Say.Amend) _island.Amend(Same, notice); else _island.Announce(notice);
     }
@@ -188,6 +192,7 @@ internal sealed partial class IslandFeatures
             SettingsKit.Actions("Notificaciones en Windows", "Elige qué apps pueden avisar.", IslandButton.Chip("Abrir", () => TodayCard.Open(new Uri("ms-settings:notifications")))));
         yield return SettingsKit.Group("Cómo avisan",
             SettingsKit.Toggle("Enseñar el texto", "Si lo quitas, solo dice de quién es.", now.NoticeText, on => Save(s => s with { NoticeText = on })),
+            SettingsKit.Row("Solo lo que llega contigo delante", "Lo que entra con el ordenador apagado, suspendido o con la tapa cerrada no avisa ni suma. Al abrir la pestaña Avisos desaparece el contador.", null),
             SettingsKit.Row("Si alguien escribe mucho", "Avisa una vez y va sumando. Luego espera 2 minutos, 5, 12, hasta 30, mientras siga escribiendo.", null));
         var muted = now.ChatsMuted.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         if (muted.Length > 0) yield return SettingsKit.Group("Silenciados en la isla", muted.Select(key => (UIElement)SettingsKit.Actions(_notices.All.FirstOrDefault(one => one.Key == key)?.Title ?? key.Split('|')[^1], key.Split('|')[0], IslandButton.Chip("Volver a avisar", () => { Mute(key, false); PageChanged?.Invoke("notices"); }))).ToArray());
@@ -195,10 +200,10 @@ internal sealed partial class IslandFeatures
 
     internal string DebugNotices(string what)
     {
-
+        if (what is "screen off" or "screen on") { _notices.Presence.Screen(what == "screen off", DateTime.Now); return "ok"; }
         if (what.StartsWith("toast ")) { var part = what[6..].Split('|'); _notices.OnToast(new ToastReader.Toast((uint)Random.Shared.Next(), part[0], "", part[1], part[2], DateTime.Now)); return "ok"; }
         if (what.StartsWith("open ")) { _noticesCard.Show(_notices.All[int.Parse(what[5..])]); return "ok"; }
 
-        return $"chats={_notices.All.Count} unread={_notices.Unread} windowsOff={_notices.Toasts.WindowsOff} refused={_notices.Toasts.Refused}";
+        return $"chats={_notices.All.Count} news={_notices.News} unread={_notices.All.Sum(one => one.Unread)} off={_notices.Presence.Off} windowsOff={_notices.Toasts.WindowsOff} refused={_notices.Toasts.Refused}";
     }
 }

@@ -36,8 +36,8 @@ internal sealed partial class IslandFeatures
                 : new Tile(IslandTab.Today, Glyphs.Calendar, TodayCard.Tint(next), next.Start <= now ? "Ahora" : "En " + TodayCard.Span(next.Start - now), next.Title, next.Start.ToString("H:mm")) { Hot = next.Start - now < TimeSpan.FromMinutes(15) };
         }
         if (WeatherTile() is { } weather) yield return weather;
-        if (_notices.Unread > 0 && _notices.All.FirstOrDefault(one => one.Unread > 0 && !one.Muted) is { } chat)
-            yield return new Tile(IslandTab.Notices, "", NoticesCard.Green, _notices.Unread == 1 ? "1 mensaje" : $"{_notices.Unread} mensajes", chat.Title, "") { Hot = true };
+        if (_notices.News > 0 && _notices.All.FirstOrDefault(one => one.News > 0 && !one.Muted) is { } chat)
+            yield return new Tile(IslandTab.Notices, "", NoticesCard.Green, _notices.News == 1 ? "1 mensaje" : $"{_notices.News} mensajes", chat.Title, "") { Hot = true };
         if (_claude.FiveHours is { } limit || _claude.Sessions.Count > 0)
         {
             var spent = _claude.FiveHours is { } five ? 1 - five.Left(DateTimeOffset.Now) : (double?)null; var working = _claude.Sessions.Count(one => one.Working);

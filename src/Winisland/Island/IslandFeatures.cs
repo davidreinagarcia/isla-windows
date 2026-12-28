@@ -19,7 +19,7 @@ internal sealed partial class IslandFeatures : IDisposable
     {
         _settings = settings; _island = island; _hotkeys = hotkeys; _shelf = shelf; _ui = ui;
         StartClipboard(); StartShelf(); StartClaude(); StartToday(); StartFocus(); StartSignals(); StartNotes(); StartPrivacy(); StartDevices(); StartRecents(); StartDesktops(); StartPins(); StartPets();
-        StartTools(); StartNotices(); StartWeather(); StartHome();
+        StartSpotify(); StartTools(); StartNotices(); StartWeather(); StartHome();
     }
 
     private void Save(Func<IslandSettings, IslandSettings> change)
@@ -31,6 +31,7 @@ internal sealed partial class IslandFeatures : IDisposable
     {
         yield return new("clips", "Portapapeles", Glyphs.Clips, ClipboardPage);
         yield return new("shelf", "Bandeja y capturas", Glyphs.Tray, ShelfPage);
+        yield return new("spotify", "Spotify", Glyphs.Music, SpotifyPage);
         yield return new("notices", "Avisos", "\uE8BD", NoticesPage);
         yield return new("tools", "Grabar y micro", "\uE7C8", ToolsPage);
         yield return new("claude", "Claude", Glyphs.Spark, ClaudePage);
@@ -43,7 +44,7 @@ internal sealed partial class IslandFeatures : IDisposable
 
     public void Dispose()
     {
-        _settings.Changed -= OnNoticeSettings; _settings.Changed -= OnWeatherSettings; StopTools(); _notices.Dispose(); _weather.Dispose();
+        _settings.Changed -= OnNoticeSettings; _settings.Changed -= OnWeatherSettings; StopTools(); _spotify.Dispose(); _notices.Dispose(); _weather.Dispose();
         _settings.Changed -= OnPetSettings; _settings.Changed -= OnPrivacySettings; _settings.Changed -= OnRecentSettings; _settings.Changed -= OnDesktopSettings; _pins.Dispose(); _recent.Dispose(); _desktops.Dispose(); _note?.Shut(); _devices.Dispose(); _signals.Dispose(); _calendar.Dispose(); _focus.Dispose();
         _claude.Dispose(); _shots.Dispose(); StopClipboard();
     }

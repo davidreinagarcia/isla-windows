@@ -35,7 +35,7 @@ Deja el ratón encima para abrirla, haz clic para fijarla, y Esc o un clic fuera
 | Sitio | Qué hay |
 | --- | --- |
 | **Inicio** | Lo importante de ahora mismo y seis botones rápidos |
-| **Sonando** | Spotify, el navegador y cualquier app que publique lo que suena. Progreso, volumen y salida de audio |
+| **Sonando** | Spotify, el navegador y cualquier app que publique lo que suena. Progreso, volumen y salida de audio. Con Spotify Premium, también el [volumen de tu Alexa u otro altavoz](https://davidreinagarcia.github.io/isla-windows/spotify.html) |
 | **Día** | Agenda con Google Calendar (iCal), tiempo y sesiones de enfoque |
 | **Guardado** | Historial del portapapeles con búsqueda, bandeja de archivos, capturas que se arrastran y desaparecen, y deshacer |
 | **Avisos** | Las notificaciones de Windows, agrupadas para que nadie te llene la pantalla |
