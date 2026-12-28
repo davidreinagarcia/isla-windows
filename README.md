@@ -48,7 +48,7 @@ Todos se cambian en Ajustes.
 | `Win+Alt+X` | Copiar texto de la pantalla |
 | `Win+Alt+O` | Grabar, y parar de grabar |
 | `Win+Alt+S` | Silenciar el micro |
-| `Win+Alt+A` | Dejar una ventana siempre visible |
+| `Win+Alt+A` | Dejar una ventana siempre visible. Se mueve con el asa verde |
 | `Win+Alt+N` | Nota flotante |
 | `Win+Alt+P` | Modo privado |
 | `Win+Alt+Z` | Deshacer un cierre o un movimiento de archivos |

@@ -11,15 +11,16 @@ namespace Winisland.Island;
 internal enum PinResult { Pinned, Released, NotAWindow, TooBig, Refused }
 
 /// <summary>
-/// Keeps other apps' windows in front of the rest, with a thin green edge so it shows which ones.
+/// Keeps other apps' windows in front of the rest, with a thin green edge and a handle to move them by.
 /// Everything pinned here is let go when the island closes.
 /// </summary>
 internal sealed class PinnedWindows : IDisposable
 {
     private const int Edge = 34, NoColor = -1, Green = 0x9EDB5C; // blue, green, red
-    private readonly HashSet<IntPtr> _pinned = new();
+    private readonly Dictionary<IntPtr, PinGrip> _pinned = new();
     public event Action? Changed;
-    public int Count { get { _pinned.RemoveWhere(window => !IsWindow(window)); return _pinned.Count; } }
+    public int Count { get { foreach (var window in _pinned.Keys.Where(window => !IsWindow(window)).ToArray()) Forget(window); return _pinned.Count; } }
+    private void Forget(IntPtr window) { if (_pinned.Remove(window, out var grip)) grip.Shut(); }
 
     public (PinResult Result, string Title) Toggle(IntPtr window)
     {
@@ -28,13 +29,15 @@ internal sealed class PinnedWindows : IDisposable
         GetWindowThreadProcessId(window, out var process); if (process == Environment.ProcessId) return (PinResult.NotAWindow, "");
         var title = TitleOf(window);
         // What counts is how the window is now, so one left pinned by a crash can still be let go.
-        if (IsOnTop(window)) { var free = Put(window, false); if (free) _pinned.Remove(window); Changed?.Invoke(); return (free ? PinResult.Released : PinResult.Refused, title); }
+        if (IsOnTop(window)) { var free = Put(window, false); if (free) Forget(window); Changed?.Invoke(); return (free ? PinResult.Released : PinResult.Refused, title); }
         // One that fills the screen would leave everything else out of reach.
         if (IsZoomed(window) || NativeMethods.IsFullscreenWindowOn(window, System.Windows.Forms.Screen.FromHandle(window).DeviceName, IntPtr.Zero)) return (PinResult.TooBig, title);
         if (!Put(window, true)) return (PinResult.Refused, title);
-        _pinned.Add(window); Changed?.Invoke(); return (PinResult.Pinned, title);
+        Forget(window); var grip = _pinned[window] = new PinGrip(window); grip.Gone += () => { Forget(window); Changed?.Invoke(); }; grip.Released += () => { Put(window, false); Forget(window); Changed?.Invoke(); }; grip.Show(); Changed?.Invoke(); return (PinResult.Pinned, title);
     }
-    public void ReleaseAll() { foreach (var window in _pinned.Where(IsWindow).ToArray()) Put(window, false); _pinned.Clear(); Changed?.Invoke(); }
+    public void ReleaseAll() { foreach (var window in _pinned.Keys.ToArray()) { if (IsWindow(window)) Put(window, false); Forget(window); } Changed?.Invoke(); }
+
+    internal void DebugMove(int x, int y) { foreach (var grip in _pinned.Values) grip.DebugMove(x, y); }
 
     private static bool Put(IntPtr window, bool top)
     {
@@ -82,7 +85,11 @@ internal sealed partial class IslandFeatures
         _island.Announce(new Notice(glyph, tint, head, detail, null, result is PinResult.Pinned or PinResult.Released ? 2.2 : 3.6), always: true); return result;
     }
     private UIElement PinsGroup() => SettingsKit.Group("Ventanas fijadas",
-        SettingsKit.Actions("Dejar una ventana siempre a la vista", $"Con la ventana delante, pulsa {Shortcut.Show(_settings.Current.HotkeyPin)}. Otra vez para soltarla. Llevan un borde verde y se sueltan al cerrar la isla.", IslandButton.Chip("Soltar todas", _pins.ReleaseAll)));
+        SettingsKit.Actions("Dejar una ventana siempre a la vista", $"Con la ventana delante, pulsa {Shortcut.Show(_settings.Current.HotkeyPin)}. Muévela con el asa verde de arriba. Para soltarla, el mismo atajo o doble clic en el asa. Al cerrar la isla se sueltan todas.", IslandButton.Chip("Soltar todas", _pins.ReleaseAll)));
 
-    internal string DebugPin(string what) => what.Length > 0 ? PinWindow(new IntPtr(long.Parse(what))).ToString() : $"fijadas={_pins.Count} atajos ocupados={string.Join(',', _hotkeys.Failed)}";
+    internal string DebugPin(string what)
+    {
+        if (what.StartsWith("move ")) { var by = what[5..].Split(' '); _pins.DebugMove(int.Parse(by[0]), int.Parse(by[1])); return "ok"; }
+        return what.Length > 0 ? PinWindow(new IntPtr(long.Parse(what))).ToString() : $"fijadas={_pins.Count} atajos ocupados={string.Join(',', _hotkeys.Failed)}";
+    }
 }
