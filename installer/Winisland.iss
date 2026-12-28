@@ -1,26 +1,36 @@
-﻿#ifndef PublishDirectory
+﻿; La isla en dos clics: «Instalar» y «Abrir». Se compila con: isla.cmd instalador
+#ifndef PublishDirectory
   #error PublishDirectory must point to a self-contained publish.
 #endif
 #ifndef InstallerOutputDirectory
   #define InstallerOutputDirectory "..\dist\installer"
 #endif
+#ifndef AppName
+  #define AppName "Isla"
+#endif
 #ifndef AppVersion
-  #define AppVersion "0.7.0"
+  #define AppVersion "0.0.0"
 #endif
 #ifndef AppRuntime
   #define AppRuntime "win-x64"
+#endif
+#ifndef AppPublisher
+  #define AppPublisher "Isla"
+#endif
+#ifndef AppUrl
+  #define AppUrl ""
 #endif
 
 [Setup]
 ; Its own identity, so it never mixes with the original Winisland.
 AppId={{8B1F6C52-3D0E-4C6B-9C5E-2A7D1E94F0B3}
-AppName=Winisland (isla)
+AppName={#AppName}
 AppVersion={#AppVersion}
-AppPublisher=Compilación personal sobre Winisland
-LicenseFile=..\LICENSE
-AppComments=Isla para Windows con el diseño de Veylit.
+AppVerName={#AppName} {#AppVersion}
+AppPublisher={#AppPublisher}
+AppPublisherURL={#AppUrl}
 DefaultDirName={localappdata}\Programs\Winisland Isla
-DefaultGroupName=Winisland
+DefaultGroupName={#AppName}
 PrivilegesRequired=lowest
 MinVersion=10.0.19041
 #if AppRuntime == "win-arm64"
@@ -31,45 +41,56 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 #endif
 OutputDir={#InstallerOutputDirectory}
-OutputBaseFilename=Winisland-Setup-{#AppVersion}-{#AppRuntime}
+; Without the version in the name, one download link works for every release.
+OutputBaseFilename=Instalar-Isla{#AppRuntime == "win-arm64" ? "-arm64" : ""}
 SetupIconFile=..\src\Winisland\Assets\Winisland.ico
+UninstallDisplayName={#AppName}
 UninstallDisplayIcon={app}\Winisland.exe
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=portada.bmp
+; One page with everything there is to decide, then the progress, then the end.
 DisableWelcomePage=no
+DisableDirPage=yes
 DisableProgramGroupPage=yes
-CloseApplications=yes
+DisableReadyPage=yes
+CloseApplications=force
 CloseApplicationsFilter=Winisland.exe
 RestartApplications=no
-Uninstallable=yes
 VersionInfoVersion={#AppVersion}
 
 [Languages]
 Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 
-[Tasks]
-Name: "startwithwindows"; Description: "Abrir la isla al iniciar sesión (se cambia en Ajustes, General)"; Flags: checkedonce
-Name: "startmenu"; Description: "Acceso directo en el menú Inicio"; Flags: checkedonce
-Name: "droptray"; Description: "Quitar la bandeja de arrastre de Windows, que tapa la isla al arrastrar archivos (se restaura al desinstalar)"; Flags: checkedonce; Check: IsWindows11
-Name: "desktopicon"; Description: "Acceso directo en el escritorio"; Flags: unchecked
+[Messages]
+SetupAppTitle=Instalar {#AppName}
+SetupWindowTitle=Instalar {#AppName}
+UninstallAppFullTitle=Desinstalar {#AppName}
+WelcomeLabel1=Vas a instalar {#AppName}
+FinishedHeadingLabel={#AppName} ya está instalada
+FinishedLabel=Está arriba, en el centro de la pantalla. Deja el ratón encima para abrirla.%n%nPara cambiar algo o quitarla, pulsa la rueda de la isla.
+FinishedLabelNoIcons=Está arriba, en el centro de la pantalla. Deja el ratón encima para abrirla.%n%nPara cambiar algo o quitarla, pulsa la rueda de la isla.
+ClickFinish=
+ConfirmUninstall=¿Quitar %1 de este equipo?
+UninstalledAll=%1 ya no está en este equipo. Gracias por probarla.
+UninstalledMost=%1 ya no está en este equipo, aunque han quedado algunos archivos en su carpeta. Puedes borrarlos a mano.
 
 [Files]
 Source: "{#PublishDirectory}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; The first version used another name.
+Type: files; Name: "{userprograms}\Winisland.lnk"; Check: OldShortcutIsOurs
+
 [Icons]
-Name: "{userprograms}\Winisland"; Filename: "{app}\Winisland.exe"; Tasks: startmenu
-Name: "{userdesktop}\Winisland"; Filename: "{app}\Winisland.exe"; Tasks: desktopicon
+Name: "{userprograms}\{#AppName}"; Filename: "{app}\Winisland.exe"
 
 [Registry]
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\CDP"; ValueType: dword; ValueName: "DragTrayEnabled"; ValueData: "0"; Tasks: droptray
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\CDP"; ValueType: dword; ValueName: "DragTrayEnabled"; ValueData: "0"; Check: WantsDropTrayOff
 
 [Run]
-Filename: "{app}\Winisland.exe"; Description: "Abrir la isla"; Flags: nowait postinstall skipifsilent
-
-[UninstallRun]
-Filename: "{app}\Winisland.exe"; Parameters: "--configure-startup remove-owned"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "RemoveSigninTask"
-Filename: "{app}\Winisland.exe"; Parameters: "--unregister-browser-host"; Flags: runhidden waituntilterminated skipifdoesntexist; RunOnceId: "UnregisterBrowserHost"
+Filename: "{app}\Winisland.exe"; Description: "Abrir {#AppName}"; Flags: nowait postinstall skipifsilent
 
 [Code]
 const
@@ -77,8 +98,65 @@ const
   BackupKey = 'Software\Winisland\Installer';
   StartupKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
 
+  { Shared with Installation.cs. }
+  QuitSignalName = 'Local\Winisland.Quit';
+  RunningName = 'Local\Winisland.Desktop';
+
 var
-  StartupConfigurationFailed: Boolean;
+  StartupConfigurationFailed, ForgetData: Boolean;
+  StartupBox, DropTrayBox: TNewCheckBox;
+
+function OpenEvent(Access: LongWord; Inherit: BOOL; Name: String): THandle; external 'OpenEventW@kernel32.dll stdcall';
+function SetEvent(Event: THandle): BOOL; external 'SetEvent@kernel32.dll stdcall';
+function CloseHandle(Handle: THandle): BOOL; external 'CloseHandle@kernel32.dll stdcall';
+
+{ For the first version, which does not know the signal. Only the installed copy, never another one. }
+procedure EndInstalledCopy;
+var
+  Locator, Service, Found, One: Variant;
+  I: Integer;
+begin
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\cimv2');
+    Found := Service.ExecQuery('SELECT * FROM Win32_Process WHERE Name = "Winisland.exe"');
+    for I := 0 to Found.Count - 1 do begin
+      One := Found.ItemIndex(I);
+      if not VarIsNull(One.ExecutablePath) then
+        if CompareText(One.ExecutablePath, ExpandConstant('{app}\Winisland.exe')) = 0 then One.Terminate();
+    end;
+    Sleep(1000);
+  except
+    Log('Could not end the installed copy: ' + GetExceptionMessage);
+  end;
+end;
+
+{ Asks the running island to close, and waits. False if it is still there. }
+function CloseIsland: Boolean;
+var
+  Signal: THandle;
+  Tries: Integer;
+begin
+  Signal := OpenEvent($0002, False, QuitSignalName);
+  if Signal <> 0 then begin SetEvent(Signal); CloseHandle(Signal); end;
+  Tries := 0;
+  while CheckForMutexes(RunningName) and (Signal <> 0) and (Tries < 50) do begin Sleep(200); Tries := Tries + 1; end;
+  if CheckForMutexes(RunningName) then EndInstalledCopy;
+  Result := not CheckForMutexes(RunningName);
+  { The mutex goes a moment before the process does. }
+  if Result and (Signal <> 0) then Sleep(700);
+end;
+
+{ In a silent install, /ARRANQUE=0 and /BANDEJA=0 stand for the two boxes. }
+function WantsStartup: Boolean;
+begin
+  if WizardSilent then Result := ExpandConstant('{param:ARRANQUE|1}') = '1' else Result := StartupBox.Checked;
+end;
+
+function OldShortcutIsOurs: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\Winisland.exe'));
+end;
 
 function SendMessageTimeout(Wnd: HWND; Msg, WParam: LongWord;
   LParam: String; Flags, Timeout: LongWord; var MessageResult: LongWord): LongInt;
@@ -90,6 +168,13 @@ var
 begin
   GetWindowsVersionEx(Version);
   Result := Version.Build >= 22000;
+end;
+
+function WantsDropTrayOff: Boolean;
+begin
+  if not IsWindows11 then Result := False
+  else if WizardSilent then Result := ExpandConstant('{param:BANDEJA|1}') = '1'
+  else Result := DropTrayBox.Checked;
 end;
 
 procedure NotifyDropTrayChanged;
@@ -105,7 +190,8 @@ var
   OriginalValue, OriginalPresent: Cardinal;
 begin
   Result := '';
-  if not IsWindows11 or not WizardIsTaskSelected('droptray') then Exit;
+  CloseIsland;
+  if not WantsDropTrayOff then Exit;
   { Keep the first install's backup across upgrades and reinstalls. }
   if RegQueryDWordValue(HKCU, BackupKey, 'DropTrayOriginalPresent', OriginalPresent) then begin
     Log('Preserving an existing Drop tray backup.');
@@ -115,17 +201,17 @@ begin
   OriginalPresent := 0;
   if RegValueExists(HKCU, DropTrayKey, 'DragTrayEnabled') then begin
     if not RegQueryDWordValue(HKCU, DropTrayKey, 'DragTrayEnabled', OriginalValue) then begin
-      Result := 'Windows Drop tray has an unexpected setting value. Setup could not save it.';
+      Result := 'No se ha podido leer el ajuste de la bandeja de arrastre de Windows. Desmarca esa casilla e inténtalo otra vez.';
       Exit;
     end;
     OriginalPresent := 1;
     if not RegWriteDWordValue(HKCU, BackupKey, 'DropTrayOriginalValue', OriginalValue) then begin
-      Result := 'Setup could not save the previous Windows Drop tray setting.';
+      Result := 'No se ha podido guardar el ajuste anterior de la bandeja de arrastre de Windows. Desmarca esa casilla e inténtalo otra vez.';
       Exit;
     end;
   end;
   if not RegWriteDWordValue(HKCU, BackupKey, 'DropTrayOriginalPresent', OriginalPresent) then
-    Result := 'Setup could not save the previous Windows Drop tray setting.';
+    Result := 'No se ha podido guardar el ajuste anterior de la bandeja de arrastre de Windows. Desmarca esa casilla e inténtalo otra vez.';
   Log(Format('Saved Drop tray original presence: %d', [OriginalPresent]));
 end;
 
@@ -135,12 +221,12 @@ var
   ResultCode: Integer;
 begin
   if CurStep = ssPostInstall then begin
-    if WizardIsTaskSelected('droptray') then NotifyDropTrayChanged;
+    if WantsDropTrayOff then NotifyDropTrayChanged;
     { In-app updates preserve the saved preference; an interactive install
       applies the choice from its Tasks page. The app owns the logon task and
       atomically saves the setting without starting any windows. }
     if ExpandConstant('{param:UPDATE|0}') = '1' then StartupChoice := 'preserve'
-    else if WizardIsTaskSelected('startwithwindows') then StartupChoice := 'true'
+    else if WantsStartup then StartupChoice := 'true'
     else StartupChoice := 'false';
     if not Exec(ExpandConstant('{app}\Winisland.exe'), '--configure-startup ' + StartupChoice,
       ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then begin
@@ -159,12 +245,46 @@ begin
   if StartupConfigurationFailed then Result := 1 else Result := 0;
 end;
 
+{ Takes out what the island left elsewhere, before its files go. }
+procedure CleanUp(Parameters: String);
+var
+  ResultCode: Integer;
+begin
+  if not Exec(ExpandConstant('{app}\Winisland.exe'), Parameters, ExpandConstant('{app}'), SW_HIDE, ewWaitUntilTerminated, ResultCode) then ResultCode := -1;
+  Log(Format('Clean up: %d', [ResultCode]));
+end;
+
+function InitializeUninstall: Boolean;
+begin
+  Result := True;
+  ForgetData := ExpandConstant('{param:BORRARDATOS|0}') = '1';
+  while Result and not CloseIsland do
+    Result := SuppressibleMsgBox('La isla sigue abierta. Ciérrala con el botón derecho en su icono, junto al reloj, y pulsa Reintentar.',
+      mbError, MB_RETRYCANCEL, IDCANCEL) = IDRETRY;
+end;
+
+{ From Windows' own settings nobody has asked yet. The island asks before it gets here. }
+procedure InitializeUninstallProgressForm;
+begin
+  if not UninstallSilent then
+    ForgetData := MsgBox('¿Borrar también lo que has guardado en la isla?' + #13#10#13#10 +
+      'Copias, notas, ajustes y lo que quede en la bandeja. No se puede recuperar.' + #13#10#13#10 +
+      'Si piensas volver a instalarla, pulsa No.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   CurrentValue, OriginalValue, OriginalPresent: Cardinal;
   StartupCommand, InstalledStartupCommand: String;
   Restored: Boolean;
 begin
+  if CurUninstallStep = usUninstall then begin
+    if ForgetData then CleanUp('--clean-up --forget') else CleanUp('--clean-up');
+    Exit;
+  end;
+  { Asked from the island, Inno says nothing at the end. A goodbye tells it is over. }
+  if (CurUninstallStep = usDone) and (ExpandConstant('{param:BORRARDATOS|}') <> '') then
+    SuppressibleMsgBox('{#AppName} ya no está en este equipo. Gracias por probarla.', mbInformation, MB_OK, IDOK);
   if CurUninstallStep <> usPostUninstall then Exit;
   Restored := True;
   Log('Restoring the saved Drop tray state after uninstall.');
@@ -193,9 +313,37 @@ begin
     RegDeleteValue(HKCU, StartupKey, 'Winisland');
 end;
 
-procedure InitializeWizard;
+function Box(Caption: String; Top: Integer): TNewCheckBox;
 begin
-  if IsWindows11 then
-    WizardForm.WelcomeLabel2.Caption := WizardForm.WelcomeLabel2.Caption + #13#10#13#10 +
-      'Se instala solo para tu usuario y no necesita permisos de administrador.';
+  Result := TNewCheckBox.Create(WizardForm);
+  Result.Parent := WizardForm.WelcomePage;
+  Result.Left := WizardForm.WelcomeLabel2.Left;
+  Result.Top := Top;
+  Result.Width := WizardForm.WelcomeLabel2.Width;
+  Result.Height := ScaleY(20);
+  Result.Caption := Caption;
+  Result.Checked := True;
+end;
+
+procedure InitializeWizard;
+var
+  Bottom: Integer;
+begin
+  Bottom := WizardForm.WelcomePage.ClientHeight - ScaleY(64);
+  { Without Inno's own closing line, which talks about a button that is not there. }
+  WizardForm.WelcomeLabel2.Caption := 'Música, portapapeles, capturas, agenda y más, en una isla arriba de la pantalla.' + #13#10#13#10 +
+    'Pulsa Instalar y ya está. No hacen falta permisos de administrador, y se quita cuando quieras desde sus Ajustes.';
+  WizardForm.WelcomeLabel2.Height := Bottom - WizardForm.WelcomeLabel2.Top - ScaleY(8);
+  StartupBox := Box('Abrirla al encender el ordenador', Bottom);
+  DropTrayBox := Box('Que la bandeja de arrastre de Windows no la tape', Bottom + ScaleY(26));
+  DropTrayBox.Visible := IsWindows11;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpWelcome then begin
+    WizardForm.NextButton.Caption := '&Instalar';
+    WizardForm.ActiveControl := WizardForm.NextButton;
+  end;
+  if CurPageID = wpFinished then WizardForm.NextButton.Caption := '&Terminar';
 end;

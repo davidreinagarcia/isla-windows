@@ -38,6 +38,7 @@ internal sealed class IslandSettingsWindow : Window
         _pages = new List<SettingsPage> { new("look", "Apariencia", "", Look), new("behavior", "Comportamiento", "", Behavior) };
         _pages.AddRange(features);
         _pages.Add(new("keys", "Atajos", "", Keys)); _pages.Add(new("general", "General", Glyphs.Settings, General));
+        if (Installation.ShareUrl.Length > 0) _pages.Add(new("share", "Compartir", "\uE72D", Share));
 
         var root = new Grid();
         root.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(208) }); root.ColumnDefinitions.Add(new ColumnDefinition());
@@ -183,8 +184,59 @@ internal sealed class IslandSettingsWindow : Window
         yield return SettingsKit.Group("Datos",
             SettingsKit.Actions("Carpeta de datos", SettingsStore.DirectoryPath, IslandButton.Chip("Abrir", () => { try { System.Diagnostics.Process.Start("explorer.exe", $"\"{SettingsStore.DirectoryPath}\"")?.Dispose(); } catch (Exception ex) { Log.Error("Open data folder", ex); } })),
             SettingsKit.Actions("Cerrar la isla", "Vuelve a abrirla desde el menú Inicio.", IslandButton.Chip("Salir", () => Application.Current.Shutdown())));
+        yield return SettingsKit.Group("Desinstalar", Leave());
         var credits = SettingsKit.Text("Hecha sobre Winisland y con el diseño de Veylit, ambos con licencia MIT.", 11.5, FontWeights.Normal, Ink.Tertiary);
         credits.Margin = new Thickness(4, -8, 0, 0); yield return credits;
+    }
+
+    /// Uninstalling, in the open: one button, then what happens to the saved things.
+    private static UIElement Leave()
+    {
+        if (Installation.Uninstaller is null)
+            return SettingsKit.Row("Quitar la isla", "Esta copia no se instaló con el instalador. Cierra la isla y borra su carpeta.", null);
+        var forget = false; var host = new Grid();
+        var sure = new StackPanel { Visibility = Visibility.Collapsed };
+        var ask = SettingsKit.Actions("Quitar la isla de este equipo", "Tarda unos segundos. Podrás volver a instalarla cuando quieras.", IslandButton.Chip("Desinstalar", () => { host.Children[0].Visibility = Visibility.Collapsed; sure.Visibility = Visibility.Visible; }));
+        host.Children.Add(ask); host.Children.Add(sure);
+        sure.Children.Add(SettingsKit.Toggle("Borrar también lo guardado", "Copias, notas, ajustes y lo que quede en la bandeja. No se puede recuperar.", false, value => forget = value));
+        sure.Children.Add(new Border { Height = 1, Background = Ink.White(0.06), Margin = new Thickness(16, 0, 0, 0) });
+        sure.Children.Add(SettingsKit.Actions("¿Quitar la isla?", "Se cerrará ahora mismo.",
+            IslandButton.Chip("Cancelar", () => { sure.Visibility = Visibility.Collapsed; ask.Visibility = Visibility.Visible; }),
+            IslandButton.Chip("Sí, desinstalar", () =>
+            {
+                try { Installation.Uninstall(forget); }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Error("Start the uninstaller", ex); OpenLink("ms-settings:appsfeatures"); }
+            }, true)));
+        return host;
+    }
+
+    private static IEnumerable<UIElement> Share()
+    {
+        var url = Installation.ShareUrl; var message = Installation.Invitation(url);
+        IslandButton Copy(string name, string text, bool prominent = false)
+        {
+            IslandButton chip = null!;
+            chip = IslandButton.Chip(name, () =>
+            {
+                var label = (TextBlock)chip.Content;
+                try { Clipboard.SetDataObject(text, true); label.Text = "Copiado"; }
+                catch (COMException ex) { Log.Error("Copy the invitation", ex); label.Text = "Prueba otra vez"; }
+                var back = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
+                back.Tick += (_, _) => { back.Stop(); label.Text = name; }; back.Start();
+            }, prominent);
+            return chip;
+        }
+        var words = SettingsKit.Text(message, 13, FontWeights.Normal); words.LineHeight = 20; words.Margin = new Thickness(16, 14, 16, 14);
+        yield return SettingsKit.Group("Este es el mensaje", words,
+            SettingsKit.Actions("Enviar", "Elige a quién en la ventana que se abre.",
+                IslandButton.Chip("WhatsApp", () => OpenLink(Installation.WhatsAppLink(message)), true), IslandButton.Chip("Correo", () => OpenLink(Installation.MailLink(message))), Copy("Copiar mensaje", message)));
+        yield return SettingsKit.Group("Solo el enlace", SettingsKit.Actions(url.Replace("https://", "").TrimEnd('/'), "Abre una página con el botón de descarga y los pasos.", IslandButton.Chip("Abrir", () => OpenLink(url)), Copy("Copiar enlace", url)));
+    }
+
+    private static void OpenLink(string link)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Error("Open a link", ex); }
     }
 
     [DllImport("dwmapi.dll")] private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);

@@ -1,0 +1,50 @@
+# Compila, comprueba y crea el instalador en GitHub, sin necesidad de un PC.
+# Cada cambio deja el instalador en la pestaña Actions. Una etiqueta como v1.2.0 lo publica en Releases.
+name: Instalador
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  instalador:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Comprobar
+        shell: pwsh
+        run: ./isla.cmd comprobar
+      - name: Abrir y hacer fotos
+        shell: pwsh
+        run: |
+          ./isla.cmd probar
+          ./isla.cmd orden "expand; tab Home"
+          Start-Sleep 2
+          ./isla.cmd foto artifacts/fotos-isla.png
+          ./isla.cmd orden "collapse; settings share"
+          Start-Sleep 2
+          ./isla.cmd foto artifacts/fotos-ajustes.png
+          ./isla.cmd cerrar
+      - name: Instalador
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}/Inno Setup 6/ISCC.exe")) { choco install innosetup --no-progress -y }
+          ./isla.cmd instalador -si
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Isla
+          path: |
+            dist/installer/Instalar-Isla.exe
+            dist/installer/Instalar-Isla.exe.sha256
+            artifacts/fotos-*.png
+            artifacts/comprobaciones.txt
+      - name: Publicar
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME dist/installer/Instalar-Isla.exe dist/installer/Instalar-Isla.exe.sha256 --title "Isla $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes-file docs/novedades.md --verify-tag

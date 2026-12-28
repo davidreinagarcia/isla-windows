@@ -7,8 +7,6 @@ dist/
 *.user
 *.suo
 communication.md
-AGENTS.md
-agents.md
 .env
 .env.*
 upload-connection.bin

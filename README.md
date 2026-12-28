@@ -13,12 +13,20 @@ Una Dynamic Island para el portátil: música, portapapeles, archivos, agenda, a
   <img src="docs/images/isla-herramientas.png" width="48%" alt="Grabar la pantalla, copiar texto y silenciar el micro">
 </p>
 
+<h3 align="center"><a href="https://github.com/davidreinagarcia/isla-windows/releases/latest/download/Instalar-Isla.exe">⬇ Descargar Isla</a></h3>
+<p align="center">Gratis, para Windows 10 y 11 · <a href="https://davidreinagarcia.github.io/isla-windows/">Página con los pasos y dudas</a></p>
+
 ## Instalar
 
-1. Descarga el instalador de la [última versión](https://github.com/davidreinagarcia/isla-windows/releases/latest).
-2. Windows avisará de que no conoce al autor, porque el instalador no está firmado. Pulsa **Más información** y **Ejecutar de todas formas**.
+1. Abre el archivo que se descarga, **Instalar-Isla**.
+2. Windows avisará de que no la conoce, porque no está firmada. Pulsa **Más información** y **Ejecutar de todas formas**.
+3. Pulsa **Instalar**.
 
-Hace falta Windows 11 o 10 (2004 o posterior) de 64 bits. Está probada en un solo equipo con Windows 11, así que puede haber sorpresas.
+Si ya la tienes, haz lo mismo: se actualiza encima y conserva todo. No hacen falta permisos de administrador.
+
+**Para quitarla:** abre la isla, pulsa la rueda y ve a **General > Desinstalar**. Te pregunta si quieres borrar también lo guardado. También aparece en la lista de aplicaciones de Windows.
+
+**Para pasársela a alguien:** en los ajustes, **Compartir**.
 
 ## Qué hace
 
@@ -60,16 +68,21 @@ Todos se cambian en Ajustes.
 - El tiempo se pide a Open-Meteo solo con la ciudad elegida. Las ciudades están en `WeatherFeed.Cities`, en [Weather.cs](src/Winisland/Island/Weather.cs).
 - No hay telemetría ni actualizaciones automáticas.
 
-## Compilar
+## Haz tu propia versión
 
-Con el [SDK de .NET 8](https://dotnet.microsoft.com/download/dotnet/8.0) e [Inno Setup 6](https://jrsoftware.org/isdl.php) para el instalador:
+**Sin saber programar.** En un PC con Windows, abre [Claude Code](https://claude.com/claude-code) y pega esto, con lo que quieras cambiar al final:
 
-```powershell
-.\scripts\Build.ps1 -PrivateBuild -SelfContained
-.\scripts\Build-Installer.ps1 -PrivateBuild
+```text
+Clona https://github.com/davidreinagarcia/isla-windows, lee su AGENTS.md y ayúdame a hacer mi propia versión. No sé programar, así que hazlo tú, enséñamela abierta y al final créame el instalador. Quiero que
 ```
 
-`-PrivateBuild` evita que el actualizador de Winisland sustituya esta versión por la original.
+Sirve con cualquier otro asistente que pueda editar archivos: [AGENTS.md](AGENTS.md) les explica dónde está cada cosa, cómo se hacen los cambios habituales y cómo comprobarlos.
+
+**A mano.** Descarga el código y haz doble clic en `isla.cmd`. Sale un menú para probar tus cambios, comprobarlos y crear el instalador. Descarga solo lo que le falta. También funciona con una palabra: `.\isla.cmd probar`.
+
+**Sin instalar nada.** Haz un fork, activa las acciones en su pestaña **Actions** y edita desde la web. Cada cambio deja un instalador nuevo ahí mismo.
+
+El nombre, la versión y el enlace del botón Compartir están en [Isla.props](Isla.props).
 
 ## Créditos
 

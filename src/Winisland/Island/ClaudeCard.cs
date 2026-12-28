@@ -68,7 +68,7 @@ internal sealed class ClaudeCard : Grid, IIslandCard
         _usage.ColumnDefinitions.Add(new ColumnDefinition()); _usage.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         if (_claude.FiveHours is null && _claude.Week is null)
         {
-            var connected = _claude.Connected;
+            var connected = ClaudeService.Connected;
             _usage.Children.Add(Glyphs.Label(connected ? "Tu uso aparecerá con la próxima respuesta de Claude" : "Conecta Claude Code para ver cuánto llevas gastado", 12.5, FontWeights.Medium, Ink.Secondary));
             if (!connected) { var chip = IslandButton.Chip("Conectar", () => ConnectRequested?.Invoke(), true); SetColumn(chip, 1); _usage.Children.Add(chip); }
             return;

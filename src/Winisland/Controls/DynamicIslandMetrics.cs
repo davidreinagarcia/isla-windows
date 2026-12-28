@@ -2,7 +2,7 @@ namespace Winisland.Controls;
 
 // iPhone 14 Pro proportions: Apple's frontal newsroom raster and the Live
 // Activities HIG logical-size table. WPF DIPs preserve those logical dimensions
-// at each Windows display scale. Research: docs/apple-dynamic-island-geometry-research.md.
+// at each Windows display scale. Research: docs/winisland/apple-dynamic-island-geometry-research.md.
 public static class DynamicIslandMetrics
 {
     public const double IdleWidth = 126;

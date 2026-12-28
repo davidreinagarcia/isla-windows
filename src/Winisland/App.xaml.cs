@@ -16,7 +16,8 @@ public partial class App : Application
     private Mutex? _instance;
     private bool _ownsMutex;
     private EventWaitHandle? _settingsSignal;
-    private RegisteredWaitHandle? _settingsRegistration;
+    private RegisteredWaitHandle? _settingsRegistration, _quitRegistration;
+    private EventWaitHandle? _quitSignal;
     private Forms.NotifyIcon? _tray;
     private Forms.ContextMenuStrip? _trayMenu;
     private SettingsStore? _settings;
@@ -106,6 +107,8 @@ public partial class App : Application
         if (e.Args.Contains("--island-debug")) Island.IslandDebug.Listen(_island, Dispatcher);
         _settingsRegistration = ThreadPool.RegisterWaitForSingleObject(_settingsSignal,
             (_, _) => Dispatcher.BeginInvoke(OpenSettings), null, Timeout.Infinite, false);
+        _quitSignal = Installation.QuitSignal(); _quitSignal.Reset();
+        _quitRegistration = ThreadPool.RegisterWaitForSingleObject(_quitSignal, (_, _) => Dispatcher.BeginInvoke(() => Shutdown()), null, Timeout.Infinite, true);
     }
 
     private async void OnFirstIslandRendered(object? sender, EventArgs e)
@@ -125,6 +128,7 @@ public partial class App : Application
         var args = Environment.GetCommandLineArgs();
         if ((firstLaunch && !args.Contains("--background")) || args.Contains("--settings")) OpenSettings();
         _hotkeys?.Apply();
+        if (firstLaunch) _island.Announce(new Island.Notice(Island.Glyphs.Settings, Island.Ink.WhiteColor(1), "La isla vive aquí", "Deja el ratón encima para abrirla", Island.IslandTab.Home, 9));
         ReleaseMemory();
         var mediaStartup = _media.InitializeAsync();
         await Task.WhenAll(mediaStartup, Task.Run(() =>
@@ -162,6 +166,7 @@ public partial class App : Application
         styles.DropDownOpening += (_, _) => { foreach (Forms.ToolStripMenuItem item in styles.DropDownItems) item.Checked = (string?)item.Tag == _settings?.Current.IslandStyle; };
         _trayMenu.Items.Add(styles);
         _trayMenu.Items.Add("Ajustes", null, (_, _) => OpenSettings());
+        if (Installation.ShareUrl.Length > 0) _trayMenu.Items.Add("Compartir con un amigo", null, (_, _) => { OpenSettings(); _settingsWindow!.Open("share"); });
         _trayMenu.Items.Add(new Forms.ToolStripSeparator());
         _trayMenu.Items.Add("Salir", null, (_, _) => Shutdown());
         _tray = new Forms.NotifyIcon
@@ -217,6 +222,7 @@ public partial class App : Application
         _trayMenu?.Dispose();
         _settingsRegistration?.Unregister(null);
         _settingsSignal?.Dispose();
+        _quitRegistration?.Unregister(null); _quitSignal?.Dispose();
         if (_ownsMutex) _instance?.ReleaseMutex();
         _instance?.Dispose();
         base.OnExit(e);

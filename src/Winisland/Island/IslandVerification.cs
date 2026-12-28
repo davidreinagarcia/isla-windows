@@ -21,10 +21,27 @@ internal static class IslandVerification
 
     public static void Run(Action<bool, string> assert)
     {
-        NewFeatures(assert); Springs(assert); Sizes(assert); Hover(assert); Colours(assert); Clips(assert); Shots(assert); Claude(assert); Calendar(assert); Notes(assert); Pets(assert); Recents(assert); Desktops(assert); Shortcuts(assert);
+        ComingAndGoing(assert); NewFeatures(assert); Springs(assert); Sizes(assert); Hover(assert); Colours(assert); Clips(assert); Shots(assert); Claude(assert); Calendar(assert); Notes(assert); Pets(assert); Recents(assert); Desktops(assert); Shortcuts(assert);
         assert(MediaCard.Clock(65) == "1:05" && MediaCard.Clock(3725) == "1:02:05" && MediaCard.Clock(double.NaN) == "0:00", "Island clock formats");
         assert(SourceApp.PlainName("Spotify.exe") == "Spotify" && SourceApp.PlainName("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify") == "SpotifyMusic", "Island media app names");
         assert(SystemAudio.GlyphFor("Auriculares (AirPods Pro)") == Glyphs.Headphones && SystemAudio.GlyphFor("Altavoces (Realtek)") == Glyphs.Speaker, "Island output icons");
+    }
+
+    private static void ComingAndGoing(Action<bool, string> assert)
+    {
+        var words = Winisland.Services.Installation.Invitation("https://ejemplo.es/isla?a=1&b=2");
+        var link = Winisland.Services.Installation.WhatsAppLink(words);
+        assert(Uri.TryCreate(link, UriKind.Absolute, out var sent) && Uri.UnescapeDataString(sent.Query["?text=".Length..]) == words, "The invitation survives the trip to WhatsApp");
+        assert(Winisland.Services.Installation.MailLink(words).Split('&').Length == 2, "A link with & does not break the e-mail");
+        var folder = Path.Combine(Path.GetTempPath(), "isla-prueba-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Path.Combine(folder, "clips"));
+        try
+        {
+            var refused = false; try { Winisland.Services.Installation.Forget(folder); } catch (InvalidOperationException) { refused = true; }
+            assert(refused && Directory.Exists(folder), "A folder that is not the island's is never deleted");
+            File.WriteAllText(Path.Combine(folder, "settings.json"), "{}"); File.WriteAllText(Path.Combine(folder, "clips", "a.bin"), "x");
+            Winisland.Services.Installation.Forget(folder); assert(!Directory.Exists(folder), "Forgetting leaves nothing");
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
     }
 
     private static void NewFeatures(Action<bool, string> assert)

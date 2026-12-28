@@ -75,8 +75,7 @@ internal sealed class ClaudeService : IDisposable
     public ClaudeService(Dispatcher ui)
     {
         _ui = ui;
-        _claude = Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
-        _folder = Path.Combine(SettingsStore.DirectoryPath, "claude");
+        _claude = ConfigFolder; _folder = OwnFolder;
         Directory.CreateDirectory(_folder);
         foreach (var pattern in new[] { "ask-*", "answer-*", "alive-*", "seen-*", "ev-*" }) foreach (var old in Directory.EnumerateFiles(_folder, pattern)) TryDelete(old);
         WriteScript();
@@ -254,8 +253,10 @@ internal sealed class ClaudeService : IDisposable
 
     private static readonly JsonSerializerOptions Relaxed = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = false };
     private static readonly JsonSerializerOptions Pretty = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, WriteIndented = true };
-    private string SettingsPath => Path.Combine(_claude, "settings.json");
-    public bool Connected { get { try { return File.Exists(SettingsPath) && File.ReadAllText(SettingsPath).Contains("/" + Script); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; } } }
+    private static string ConfigFolder => Environment.GetEnvironmentVariable("CLAUDE_CONFIG_DIR") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude");
+    private static string OwnFolder => Path.Combine(SettingsStore.DirectoryPath, "claude");
+    private static string SettingsPath => Path.Combine(ConfigFolder, "settings.json");
+    public static bool Connected { get { try { return File.Exists(SettingsPath) && File.ReadAllText(SettingsPath).Contains("/" + Script); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; } } }
 
     public void Connect()
     {
@@ -265,13 +266,16 @@ internal sealed class ClaudeService : IDisposable
         if (old is not null) File.WriteAllText(keep, old, new UTF8Encoding(false)); else TryDelete(keep);
         WriteSettings(root); Changed?.Invoke();
     }
-    public void Disconnect()
+    public void Disconnect() { Unplug(); Changed?.Invoke(); }
+    /// Leaves Claude Code as it was. Does nothing when it was never connected.
+    public static void Unplug()
     {
-        var root = ReadSettings(); var keep = Path.Combine(_folder, "statusline-original.sh");
-        Unhook(root, File.Exists(keep) ? File.ReadAllText(keep) : null); WriteSettings(root); TryDelete(keep); Changed?.Invoke();
+        if (!Connected) return;
+        var root = ReadSettings(); var keep = Path.Combine(OwnFolder, "statusline-original.sh");
+        Unhook(root, File.Exists(keep) ? File.ReadAllText(keep) : null); WriteSettings(root); TryDelete(keep);
     }
-    private JsonObject ReadSettings() => File.Exists(SettingsPath) ? JsonNode.Parse(File.ReadAllText(SettingsPath), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject() : new JsonObject();
-    private void WriteSettings(JsonObject root) { Directory.CreateDirectory(_claude); File.WriteAllText(SettingsPath + ".isla.tmp", root.ToJsonString(Pretty) + "\n", new UTF8Encoding(false)); File.Move(SettingsPath + ".isla.tmp", SettingsPath, true); }
+    private static JsonObject ReadSettings() => File.Exists(SettingsPath) ? JsonNode.Parse(File.ReadAllText(SettingsPath), null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true })!.AsObject() : new JsonObject();
+    private static void WriteSettings(JsonObject root) { Directory.CreateDirectory(ConfigFolder); File.WriteAllText(SettingsPath + ".isla.tmp", root.ToJsonString(Pretty) + "\n", new UTF8Encoding(false)); File.Move(SettingsPath + ".isla.tmp", SettingsPath, true); }
 
     /// Adds our lines. Returns the status line command that was there, so it can go on working behind ours.
     internal static string? Hook(JsonObject root, Func<string, string> command)

@@ -2,7 +2,7 @@ namespace Winisland.Controls;
 
 // Closed proportions fitted to Apple's official frontal MacBook Air imagery.
 // Expanded layout tokens retain the earlier Boring Notch panel adaptation.
-// Measurements and model limits: docs/apple-notch-geometry-research.md.
+// Measurements and model limits: docs/winisland/apple-notch-geometry-research.md.
 public static class NotchMetrics
 {
     public const double DefaultWidth = 190;

@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Isla para Windows</title>
+<meta name="description" content="Música, portapapeles, capturas, agenda y más, en una isla arriba de la pantalla. Gratis para Windows 10 y 11.">
+<meta property="og:title" content="Isla para Windows">
+<meta property="og:description" content="Música, portapapeles, capturas y agenda, en una isla arriba de la pantalla. Gratis.">
+<meta property="og:image" content="https://davidreinagarcia.github.io/isla-windows/images/portada.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icono.png">
+<style>
+  :root { --ink: #1b1730; --soft: #5b5672; --page: #fbf8f6; --line: #e6dfe0; --card: #fff; --go: #1b1730; --go-ink: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #f4f0f6; --soft: #aaa4bb; --page: #131119; --line: #2c2838; --card: #1c1925; --go: #fff; --go-ink: #1b1730; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 17px/1.6 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  .sky { position: relative; overflow: hidden; background: linear-gradient(172deg, #f2a380 0%, #b9799f 42%, #464ebe 100%); color: #fff; padding: 0 20px 150px; text-align: center; }
+  .sky svg { position: absolute; left: 0; bottom: -1px; width: 100%; height: 130px; display: block; }
+  .sky svg .last { fill: var(--page); }
+  .island { display: block; width: min(658px, 100%); height: auto; margin: 0 auto; border-radius: 0 0 44px 44px; box-shadow: 0 24px 60px rgba(20, 10, 50, .4); }
+  h1 { font: 700 clamp(38px, 7vw, 62px)/1.05 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.02em; margin: 52px 0 14px; text-wrap: balance; }
+  .lead { max-width: 34em; margin: 0 auto 30px; font-size: 19px; line-height: 1.5; text-wrap: balance; }
+  .get { display: inline-block; background: #fff; color: #1b1730; font-weight: 650; font-size: 19px; text-decoration: none; padding: 16px 34px; border-radius: 999px; box-shadow: 0 8px 24px rgba(20, 10, 50, .28); transition: transform .2s cubic-bezier(.3, 1.6, .6, 1); }
+  .get:hover { transform: scale(1.035); } .get:active { transform: scale(.98); }
+  .small { font-size: 15px; margin: 14px 0 0; }
+  main { max-width: 760px; margin: 0 auto; padding: 8px 20px 72px; position: relative; }
+  h2 { font: 650 28px/1.2 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: -.01em; margin: 56px 0 18px; text-wrap: balance; }
+  ol { list-style: none; counter-reset: step; margin: 0; padding: 0; }
+  ol li { counter-increment: step; position: relative; padding: 0 0 22px 56px; }
+  ol li::before { content: counter(step); position: absolute; left: 0; top: 0; width: 36px; height: 36px; border-radius: 50%; background: var(--ink); color: var(--page); font-weight: 650; display: grid; place-items: center; }
+  ol li:not(:last-child)::after { content: ""; position: absolute; left: 17px; top: 42px; bottom: 6px; width: 2px; background: var(--line); }
+  li b:first-child { display: block; font-size: 19px; line-height: 36px; }
+  p { margin: 0 0 14px; } li p { margin: 0; color: var(--soft); }
+  .key { white-space: nowrap; font-weight: 600; color: var(--ink); }
+  details { border-top: 1px solid var(--line); padding: 14px 0; } details:last-of-type { border-bottom: 1px solid var(--line); }
+  summary { cursor: pointer; font-weight: 600; } details p { color: var(--soft); margin: 10px 0 2px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px; }
+  .shots figure { margin: 0; } .shots img { width: 100%; height: auto; border-radius: 0 0 22px 22px; display: block; } .shots figcaption { color: var(--soft); font-size: 15px; margin-top: 10px; }
+  .prompt { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; margin: 0 0 14px; overflow-wrap: anywhere; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 10px 22px; background: var(--go); color: var(--go-ink); cursor: pointer; }
+  a { color: inherit; } :focus-visible { outline: 3px solid #f2a380; outline-offset: 3px; }
+  footer { color: var(--soft); font-size: 15px; margin-top: 56px; }
+  @media (prefers-reduced-motion: reduce) { .get { transition: none; } }
+</style>
+</head>
+<body>
+<header class="sky">
+  <img class="island" src="images/isla-agenda.png" width="658" height="345" alt="La isla abierta, con la próxima reunión del día y un botón para unirse">
+  <h1>Isla para Windows</h1>
+  <p class="lead">Tu música, lo que copias, tus capturas y tu agenda, en una isla arriba de la pantalla. Se abre al pasar el ratón y se recoge sola.</p>
+  <a class="get" href="https://github.com/davidreinagarcia/isla-windows/releases/latest/download/Instalar-Isla.exe">Descargar gratis</a>
+  <p class="small">Para Windows 10 y 11. Ocupa 63 MB de descarga.</p>
+  <svg viewBox="0 0 1200 130" preserveAspectRatio="none" aria-hidden="true"><path fill="#2c348c" opacity=".7" d="M0 60C240 0 420 90 700 50S1080 20 1200 56V130H0Z"/><path class="last" d="M0 104C260 60 520 128 800 96S1100 84 1200 104V130H0Z"/></svg>
+</header>
+<main>
+  <h2>Cómo se instala</h2>
+  <ol>
+    <li><b>Abre el archivo descargado</b><p>Se llama Instalar-Isla. Si el navegador duda, elige <span class="key">Conservar</span>.</p></li>
+    <li><b>Di que sí a Windows</b><p>Sale un aviso azul porque la app es nueva y no lleva la firma de una empresa. Pulsa <span class="key">Más información</span> y luego <span class="key">Ejecutar de todas formas</span>.</p></li>
+    <li><b>Pulsa Instalar</b><p>Tarda unos segundos. La isla aparece arriba, en el centro: deja el ratón encima.</p></li>
+  </ol>
+
+  <h2>Qué hay dentro</h2>
+  <div class="shots">
+    <figure><img src="images/isla-avisos.png" width="658" height="343" loading="lazy" alt="Avisos agrupados por conversación"><figcaption>Los avisos, juntos por conversación</figcaption></figure>
+    <figure><img src="images/isla-herramientas.png" width="658" height="340" loading="lazy" alt="Botones para grabar la pantalla, copiar texto y silenciar el micro"><figcaption>Graba la pantalla o copia el texto de una imagen</figcaption></figure>
+  </div>
+  <p style="margin-top:22px">También controla la música, guarda lo que copias, sujeta archivos mientras cambias de ventana y te avisa de la próxima reunión.</p>
+
+  <h2>Dudas</h2>
+  <details><summary>¿Cómo la quito?</summary><p>Abre la isla, pulsa la rueda, entra en General y pulsa Desinstalar. También sale en la lista de aplicaciones de Windows.</p></details>
+  <details><summary>¿Es de fiar?</summary><p>El código está a la vista en <a href="https://github.com/davidreinagarcia/isla-windows">GitHub</a>. No tiene cuentas, anuncios ni telemetría. Lo que copias y tus notas se quedan en tu equipo, cifrados.</p></details>
+  <details><summary>Windows no me deja ejecutarla</summary><p>Si el aviso habla del «Control inteligente de aplicaciones» y no ofrece seguir, ese equipo solo admite apps firmadas y no se podrá instalar. En un ordenador del trabajo, puede que lo decida la empresa.</p></details>
+  <details><summary>¿Y si ya la tengo?</summary><p>Descárgala otra vez y ábrela: se actualiza encima y conserva todo.</p></details>
+
+  <h2>Haz tu propia versión</h2>
+  <p>No hace falta saber programar. En un PC con Windows, abre <a href="https://claude.com/claude-code">Claude Code</a> y pega esto, con lo que quieras cambiar al final:</p>
+  <p class="prompt" id="prompt">Clona https://github.com/davidreinagarcia/isla-windows, lee su AGENTS.md y ayúdame a hacer mi propia versión. No sé programar, así que hazlo tú, enséñamela abierta y al final créame el instalador. Quiero que </p>
+  <button type="button" id="copy">Copiar</button>
+
+  <footer>Un proyecto personal de código abierto (MIT), hecho sobre <a href="https://github.com/6fmh/winisland">Winisland</a> con el diseño de <a href="https://github.com/code-savan/veylit">Veylit</a>. No tiene relación con Apple ni con Microsoft.</footer>
+</main>
+<script>
+  document.getElementById('copy').addEventListener('click', async event => {
+    const text = document.getElementById('prompt').textContent;
+    try { await navigator.clipboard.writeText(text); event.target.textContent = 'Copiado'; }
+    catch { getSelection().selectAllChildren(document.getElementById('prompt')); event.target.textContent = 'Pulsa Ctrl+C'; }
+    setTimeout(() => event.target.textContent = 'Copiar', 2000);
+  });
+</script>
+</body>
+</html>

@@ -27,12 +27,13 @@ $CompilerPath = [IO.Path]::GetFullPath($CompilerPath)
 $installerDirectory = if ($OutputDirectory) { [IO.Path]::GetFullPath($OutputDirectory) } else { Join-Path $projectRoot 'dist/installer' }
 $publishDirectory = Join-Path $projectRoot "artifacts/installer/publish/$Runtime"
 & (Join-Path $PSScriptRoot 'Build.ps1') -SelfContained -PrivateBuild:$PrivateBuild -Runtime $Runtime -OutputDirectory $publishDirectory
-[xml]$project = Get-Content -LiteralPath (Join-Path $projectRoot 'src/Winisland/Winisland.csproj')
-$version = [string]$project.Project.PropertyGroup.Version
-if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Expected a numeric installer version.' }
-& $CompilerPath "/DPublishDirectory=$publishDirectory" "/DInstallerOutputDirectory=$installerDirectory" "/DAppVersion=$version" "/DAppRuntime=$Runtime" (Join-Path $projectRoot 'installer/Winisland.iss')
+[xml]$props = Get-Content -LiteralPath (Join-Path $projectRoot 'Isla.props') -Encoding UTF8
+$isla = $props.Project.PropertyGroup
+$version = [string]$isla.Version
+if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Isla.props: Version must be numbers, like 1.2.0.' }
+& $CompilerPath /Qp "/DPublishDirectory=$publishDirectory" "/DInstallerOutputDirectory=$installerDirectory" "/DAppVersion=$version" "/DAppRuntime=$Runtime" "/DAppName=$($isla.IslaName)" "/DAppPublisher=$($isla.IslaAuthor)" "/DAppUrl=$($isla.RepositoryUrl)" (Join-Path $projectRoot 'installer/Winisland.iss')
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
-$installerPath = Join-Path $installerDirectory "Winisland-Setup-$version-$Runtime.exe"
+$installerPath = Join-Path $installerDirectory $(if ($Runtime -eq 'win-arm64') { 'Instalar-Isla-arm64.exe' } else { 'Instalar-Isla.exe' })
 if (!(Test-Path -LiteralPath $installerPath)) { throw 'Compiled installer not found.' }
 $hash = (Get-FileHash -LiteralPath $installerPath -Algorithm SHA256).Hash.ToLowerInvariant()
 [IO.File]::WriteAllText($installerPath + '.sha256', "$hash  $([IO.Path]::GetFileName($installerPath))`n")

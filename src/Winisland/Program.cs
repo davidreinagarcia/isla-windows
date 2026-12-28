@@ -18,6 +18,8 @@ internal static class Program
         BackgroundVerification.SuppressSystemPrompts();
         if (args.Length == 2 && args[0] == "--apply-update") return UpdateInstaller.RunAsync(args[1]).GetAwaiter().GetResult();
         if (args.Length == 2 && args[0] == "--configure-startup") return StartupRegistration.Configure(args[1]);
+        if (args.Length >= 1 && args[0] == "--clean-up") return Installation.CleanUp(args.Contains("--forget"));
+        if (args.Length == 1 && args[0] == "--quit") return Installation.Quit() ? 0 : 1;
         if (BackgroundVerification.IsInvocation(args))
         {
             try

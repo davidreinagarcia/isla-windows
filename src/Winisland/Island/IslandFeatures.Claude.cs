@@ -45,7 +45,7 @@ internal sealed partial class IslandFeatures
 
     private IEnumerable<UIElement> ClaudePage()
     {
-        var now = _settings.Current; var connected = _claude.Connected;
+        var now = _settings.Current; var connected = ClaudeService.Connected;
         yield return SettingsKit.Group("Conexión",
             SettingsKit.Actions(connected ? "Conectado con Claude Code" : "Conectar con Claude Code",
                 connected ? "Desconectar quita solo lo que añadió la isla." : "Añade tres líneas a los ajustes de Claude Code para ver tu uso y responder permisos desde aquí. Antes guarda una copia.",
@@ -70,6 +70,6 @@ internal sealed partial class IslandFeatures
         if (what.StartsWith("send ")) { _claude.Send(what[5..], ClaudeFolder()); return "ok"; }
         if (what is "allow" or "deny" && _claude.Ask is { } ask) { _claude.Answer(ask, what == "allow"); return "ok"; }
         if (what == "clear") { _claude.ClearTask(); return "ok"; }
-        return $"sessions={string.Join(" | ", _claude.Sessions.Select(session => session.Name + ":" + session.Status))} ask={_claude.Ask?.Detail} task={_claude.Task?.Running}/{_claude.Task?.Doing}/{_claude.Task?.Answer} left={_claude.FiveHours?.Used}/{_claude.Week?.Used} connected={_claude.Connected}";
+        return $"sessions={string.Join(" | ", _claude.Sessions.Select(session => session.Name + ":" + session.Status))} ask={_claude.Ask?.Detail} task={_claude.Task?.Running}/{_claude.Task?.Doing}/{_claude.Task?.Answer} left={_claude.FiveHours?.Used}/{_claude.Week?.Used} connected={ClaudeService.Connected}";
     }
 }
